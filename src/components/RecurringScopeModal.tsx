@@ -1,7 +1,7 @@
 // src/components/RecurringScopeModal.tsx
 import React, { useState, useEffect } from "react";
 import { View, Text, TouchableOpacity } from "react-native";
-import Modal from "react-native-modal";
+import Modal from "./ui/AppModal";
 import { Ionicons } from "@expo/vector-icons";
 
 export type RecurringScope = "single" | "future" | "series";

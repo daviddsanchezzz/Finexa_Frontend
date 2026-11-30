@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Text, TouchableOpacity } from "react-native";
-import Modal from "react-native-modal";
+import Modal from "./AppModal";
 import { useUIStore } from "../../store/uiStore";
 import { colors } from "../../theme/theme";
 

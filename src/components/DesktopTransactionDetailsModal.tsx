@@ -8,7 +8,7 @@ import {
   StyleSheet,
   ViewStyle,
 } from "react-native";
-import Modal from "react-native-modal";
+import Modal from "./ui/AppModal";
 import { Ionicons } from "@expo/vector-icons";
 import { formatEuro as formatEuroShared } from "../utils/currency";
 

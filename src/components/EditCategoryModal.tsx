@@ -8,7 +8,7 @@ import {
   Alert,
   ActivityIndicator,
 } from "react-native";
-import Modal from "react-native-modal";
+import Modal from "./ui/AppModal";
 import WheelColorPicker from "react-native-wheel-color-picker";
 import { colors } from "../theme/theme";
 import { useTheme } from "../context/ThemeContext";

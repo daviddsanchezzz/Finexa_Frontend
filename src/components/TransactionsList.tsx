@@ -6,7 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import api from "../api/api";
 import { colors } from "../theme/theme";
 import { useTheme } from "../context/ThemeContext";
-import Modal from "react-native-modal";
+import Modal from "./ui/AppModal";
 import { appAlert } from "../utils/appAlert";
 import { markTransactionsDirty } from "../utils/transactionsInvalidation";
 import RecurringScopeModal, {

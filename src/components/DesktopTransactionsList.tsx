@@ -5,7 +5,7 @@ import Swipeable from "react-native-gesture-handler/Swipeable";
 import { Ionicons } from "@expo/vector-icons";
 import api from "../api/api";
 import { colors } from "../theme/theme";
-import Modal from "react-native-modal";
+import Modal from "./ui/AppModal";
 import { appAlert } from "../utils/appAlert";
 import RecurringScopeModal, {
   RecurringScope,
