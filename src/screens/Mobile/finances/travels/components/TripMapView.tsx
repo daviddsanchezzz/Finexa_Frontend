@@ -356,9 +356,12 @@ function accommodationQueries(item: TripPlanItem): { q: string | null; fb: strin
 export default function TripMapView({
   planItems,
   markerMode = "numbered",
+  knownPlaces,
 }: {
   planItems: TripPlanItem[];
   markerMode?: "numbered" | "dots";
+  /** Todos los elementos del viaje: sirve para reconocer alojamientos de otros días ("Hotel Panorama"). */
+  knownPlaces?: TripPlanItem[];
 }) {
   const [progress, setProgress] = useState("");
   const [mapVersion, setMapVersion] = useState(0);
@@ -377,7 +380,7 @@ export default function TripMapView({
     // Elementos cuya ubicación es solo el nombre de un alojamiento del viaje ("Hotel Panorama"):
     // usan la dirección de ese alojamiento, en vez de buscar un nombre ambiguo en todo el mundo.
     const hotels = new Map<string, { q: string; fb?: string[] }>();
-    planItems.forEach((it) => {
+    [...(knownPlaces ?? []), ...planItems].forEach((it) => {
       const n = it.type === "accommodation" ? it.accommodationDetails?.name || it.title : null;
       const { q, fb } = accommodationQueries(it);
       if (n && q) hotels.set(normalizeText(n), { q, fb });
@@ -405,12 +408,13 @@ export default function TripMapView({
       }
 
       const dt = item.destinationTransport;
-      if (dt?.fromName) {
-        push(dt.fromName, color, dt.fromName, item.title, idx);
-      }
-      if (dt?.toName) {
-        push(dt.toName, color, dt.toName, item.title, idx + 0.5);
-      }
+      const place = (name: string, order: number) => {
+        const hotel = hotels.get(normalizeText(name));
+        if (hotel) push(hotel.q, color, name, item.title, order, hotel.fb);
+        else push(name, color, name, item.title, order);
+      };
+      if (dt?.fromName) place(dt.fromName, idx);
+      if (dt?.toName) place(dt.toName, idx + 0.5);
       // Fallback when destinationTransport has no fromName/toName but item has location
       if (dt && !dt.fromName && !dt.toName && item.location) {
         push(item.location, color, item.location, item.title, idx);
@@ -418,7 +422,7 @@ export default function TripMapView({
     });
 
     return seen;
-  }, [dayColorMap, markerMode, planItems]);
+  }, [dayColorMap, markerMode, planItems, knownPlaces]);
 
   // Firma de lo que se geocodifica: si no cambia ninguna ubicación, se reutiliza el resultado guardado.
   const signature = useMemo(() => JSON.stringify([markerMode, [...locRequests.entries()]]), [locRequests, markerMode]);
