@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator } from "react-native";
-import Modal from "react-native-modal";
+import Modal from "./ui/AppModal";
 import { colors } from "../theme/theme";
 import { useNavigation } from "@react-navigation/native";
 import api from "../api/api";

@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
-import Modal from "react-native-modal";
+import Modal from "./ui/AppModal";
 import { colors } from "../theme/theme";
 import { FriendRequest } from "../hooks/useFriends";
 import UserAvatar from "./UserAvatar";

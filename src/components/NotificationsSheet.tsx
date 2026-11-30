@@ -1,7 +1,7 @@
 import { quickAddCurrency } from "../utils/quickAddCurrency";
 import React from "react";
 import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator } from "react-native";
-import Modal from "react-native-modal";
+import Modal from "./ui/AppModal";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import { useTheme } from "../context/ThemeContext";

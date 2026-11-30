@@ -1,7 +1,7 @@
 // src/screens/Mobile/finances/travels/components/PlanItemDetailModal.tsx
 import React from "react";
 import { View, Text, TouchableOpacity, ScrollView, Image, Linking, Platform } from "react-native";
-import Modal from "react-native-modal";
+import Modal from "../../../../../components/ui/AppModal";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "../../../../../theme/theme";
 import api from "../../../../../api/api";

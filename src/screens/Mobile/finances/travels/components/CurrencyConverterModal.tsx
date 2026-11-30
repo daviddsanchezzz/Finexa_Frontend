@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, ActivityIndicator, Platform } from "react-native";
-import Modal from "react-native-modal";
+import Modal from "../../../../../components/ui/AppModal";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "../../../../../theme/theme";
 import { toEur, fromEur, preloadRates } from "../../../../../utils/exchangeRate";

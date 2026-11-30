@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Text, TouchableOpacity, View } from "react-native";
-import RNModal from "react-native-modal";
+import RNModal from "../../../../components/ui/AppModal";
 import api from "../../../../api/api";
 import OverflowMenuButton, { OverflowMenuAction } from "../../../../components/OverflowMenuButton";
 import { Ionicons } from "@expo/vector-icons";
