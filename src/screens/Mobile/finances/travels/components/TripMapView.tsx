@@ -59,74 +59,83 @@ const DAY_COLORS = [
   "#9333EA",
 ];
 
-// ─── Geocoding cache (memory + localStorage para persistir entre sesiones) ──────
+// ─── Cachés (memoria + localStorage para persistir entre sesiones) ────────────────
+//
+// 1) GEO_CACHE: resultado de cada consulta a Nominatim. Los aciertos no caducan (un sitio no cambia
+//    de sitio); los "sin resultado" caducan a los 3 días por si el buscador mejora. Los errores de red
+//    NO se guardan.
+// 2) RESULT_CACHE: pines y ruta ya calculados de cada mapa, por firma de sus ubicaciones. Si no cambia
+//    ninguna ubicación, el mapa se pinta al instante sin geocodificar ni mostrar "Geocodificando…".
 
-const GEO_CACHE = new Map<string, GeoPoint | null>();
-const CACHE_KEY = "spendly_geo_cache_v3";
+type GeoEntry = { p: GeoPoint | null; t: number };
+interface MapResult { pins: MapMarker[]; routePoints: RoutePoint[]; t: number }
 
-function loadPersistedCache() {
+const MISS_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+const RESULT_MAX = 40;
+const GEO_CACHE = new Map<string, GeoEntry>();
+const RESULT_CACHE = new Map<string, MapResult>();
+const GEO_KEY = "spendly_geo_cache_v4";
+const RESULT_KEY = "spendly_map_result_cache_v1";
+let networkErrors = 0;
+
+function loadPersisted() {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    if (!raw) return;
-    const entries = JSON.parse(raw) as [string, GeoPoint | null][];
-    for (const [k, v] of entries) GEO_CACHE.set(k, v);
+    const g = localStorage.getItem(GEO_KEY);
+    if (g) for (const [k, v] of JSON.parse(g) as [string, GeoEntry][]) GEO_CACHE.set(k, v);
+    const r = localStorage.getItem(RESULT_KEY);
+    if (r) for (const [k, v] of JSON.parse(r) as [string, MapResult][]) RESULT_CACHE.set(k, v);
   } catch {}
 }
 
-function persistCache() {
+function persist(key: string, map: Map<string, unknown>) {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify([...GEO_CACHE.entries()]));
+    localStorage.setItem(key, JSON.stringify([...map.entries()]));
   } catch {}
 }
 
-if (typeof localStorage !== "undefined") loadPersistedCache();
+function cachedGeo(query: string): GeoEntry | undefined {
+  const e = GEO_CACHE.get(query);
+  if (!e) return undefined;
+  if (e.p === null && Date.now() - e.t > MISS_TTL_MS) { GEO_CACHE.delete(query); return undefined; }
+  return e;
+}
+
+function storeResult(signature: string, pins: MapMarker[], routePoints: RoutePoint[]) {
+  RESULT_CACHE.delete(signature);
+  RESULT_CACHE.set(signature, { pins, routePoints, t: Date.now() });
+  while (RESULT_CACHE.size > RESULT_MAX) RESULT_CACHE.delete(RESULT_CACHE.keys().next().value as string);
+  persist(RESULT_KEY, RESULT_CACHE);
+}
+
+if (typeof localStorage !== "undefined") loadPersisted();
 
 async function geocodeRaw(query: string): Promise<GeoPoint | null> {
-  if (GEO_CACHE.has(query)) return GEO_CACHE.get(query)!;
+  const hit = cachedGeo(query);
+  if (hit) return hit.p;
   try {
     const url =
       `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1&addressdetails=0`;
     const res = await fetch(url, { headers: { "User-Agent": "SpendlyApp/1.0" } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     const result = data[0] ? { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) } : null;
-    GEO_CACHE.set(query, result);
-    persistCache();
+    GEO_CACHE.set(query, { p: result, t: Date.now() });
+    persist(GEO_KEY, GEO_CACHE);
     await sleep(1150); // Nominatim: máx. 1 petición/s (solo si se ha llamado a la red)
     return result;
   } catch {
-    GEO_CACHE.set(query, null);
-    persistCache();
-    return null;
-  }
-}
-
-function normalizeText(t: string): string {
-  return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-}
-
-/**
- * Geocodifica con el país del viaje como contexto. Sin él, un nombre ambiguo ("Hotel Panorama")
- * devuelve el primer resultado del mundo (p. ej. un hotel de Hong Kong) y el mapa se aleja medio planeta.
- * Primero se prueba "consulta, País"; si no hay resultado (p. ej. una parada en un país vecino) se usa la consulta sola.
- */
-async function geocode(query: string, country?: string | null): Promise<GeoPoint | null> {
-  if (country && !normalizeText(query).includes(normalizeText(country))) {
-    const scoped = await geocodeRaw(`${query}, ${country}`);
-    if (scoped) return scoped;
-  }
-  return geocodeRaw(query);
-}
-
-function countryNameFromCode(code?: string | null): string | null {
-  if (!code || code.length !== 2) return null;
-  try {
-    return new Intl.DisplayNames(["es"], { type: "region" }).of(code.toUpperCase()) ?? null;
-  } catch {
+    networkErrors += 1; // no se cachea: se reintentará la próxima vez
     return null;
   }
 }
 
 function sleep(ms: number) { return new Promise(r => setTimeout(r, ms)); }
+
+function normalizeText(t: string): string {
+  return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+}
+
+const geocode = geocodeRaw;
 
 function normalizeDayKey(item: TripPlanItem): string | null {
   return item.day ?? item.date ?? item.startAt?.slice(0, 10) ?? item.endAt?.slice(0, 10) ?? null;
@@ -332,22 +341,26 @@ function MapFrame({ html }: { html: string }) {
   );
 }
 
+/** Consultas de geocodificación de un alojamiento: dirección guardada primero; nombre+ciudad y nombre como alternativas. */
+function accommodationQueries(item: TripPlanItem): { q: string | null; fb: string[] } {
+  const d = item.accommodationDetails;
+  const byAddress = d?.address || item.location || null;
+  const byName = d?.name ? [d.name, d.city].filter(Boolean).join(", ") : null;
+  const all = [byAddress, byName, d?.name ?? null].filter((x): x is string => !!x);
+  const uniq = all.filter((x, i) => all.indexOf(x) === i);
+  return { q: uniq[0] ?? null, fb: uniq.slice(1) };
+}
+
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export default function TripMapView({
   planItems,
   markerMode = "numbered",
-  countryCode,
 }: {
   planItems: TripPlanItem[];
   markerMode?: "numbered" | "dots";
-  /** ISO2 del destino del viaje: se usa como contexto al geocodificar. */
-  countryCode?: string | null;
 }) {
-  const countryName = useMemo(() => countryNameFromCode(countryCode), [countryCode]);
-  const [loading, setLoading] = useState(true);
   const [progress, setProgress] = useState("");
-  const [html, setHtml] = useState("");
   const [mapVersion, setMapVersion] = useState(0);
 
   const dayColorMap = useMemo(() => buildDayColorMap(planItems), [planItems]);
@@ -361,21 +374,20 @@ export default function TripMapView({
       seen.get(query)!.push({ color, displayName, itemTitle, order, fallback });
     };
 
+    // Elementos cuya ubicación es solo el nombre de un alojamiento del viaje ("Hotel Panorama"):
+    // usan la dirección de ese alojamiento, en vez de buscar un nombre ambiguo en todo el mundo.
+    const hotels = new Map<string, { q: string; fb?: string[] }>();
+    planItems.forEach((it) => {
+      const n = it.type === "accommodation" ? it.accommodationDetails?.name || it.title : null;
+      const { q, fb } = accommodationQueries(it);
+      if (n && q) hotels.set(normalizeText(n), { q, fb });
+    });
+
     planItems.forEach((item, idx) => {
       const color = colorForItem(item, dayColorMap, markerMode);
       if (item.type === "accommodation") {
         const d = item.accommodationDetails;
-        // Nombre del alojamiento + ciudad es lo que mejor encuentra Nominatim (las direcciones con
-        // códigos postales o abreviaturas suelen fallar); la dirección completa queda como alternativa.
-        const byName = d?.name ? [d.name, d.city].filter(Boolean).join(", ") : null;
-        const byAddress = (d
-          ? d.address || null
-            || (d.city && d.country ? `${d.city}, ${d.country}` : null)
-            || d.name || null
-          : null) ?? item.location ?? null;
-        const q = byName ?? byAddress;
-        // Alternativas si "nombre, ciudad" no da resultado: dirección completa y nombre solo (con el país del viaje).
-        const fb = byName ? [byAddress, d?.name].filter((x): x is string => !!x && x !== byName) : undefined;
+        const { q, fb } = accommodationQueries(item);
         const displayName = d?.city || d?.name || item.location || item.title;
         if (q) push(q, color, displayName, item.title, idx, fb);
       } else if (item.type === "flight") {
@@ -387,7 +399,9 @@ export default function TripMapView({
         if (originIata) push(`${originIata} airport`, color, originIata, item.title, idx);
         if (destIata && destIata !== originIata) push(`${destIata} airport`, color, destIata, item.title, idx + 0.5);
       } else if (item.location) {
-        push(item.location, color, item.location, item.title, idx);
+        const hotel = hotels.get(normalizeText(item.location));
+        if (hotel) push(hotel.q, color, item.location, item.title, idx, hotel.fb);
+        else push(item.location, color, item.location, item.title, idx);
       }
 
       const dt = item.destinationTransport;
@@ -406,11 +420,29 @@ export default function TripMapView({
     return seen;
   }, [dayColorMap, markerMode, planItems]);
 
+  // Firma de lo que se geocodifica: si no cambia ninguna ubicación, se reutiliza el resultado guardado.
+  const signature = useMemo(() => JSON.stringify([markerMode, [...locRequests.entries()]]), [locRequests, markerMode]);
+  const htmlFromCache = (sig: string) => {
+    const r = RESULT_CACHE.get(sig);
+    if (!r) return "";
+    const pins = JSON.parse(JSON.stringify(r.pins)) as MapMarker[];
+    return buildLeafletHTML(offsetOverlappingDots(pins, markerMode), r.routePoints, markerMode);
+  };
+  const [html, setHtml] = useState(() => htmlFromCache(signature));
+  const [loading, setLoading] = useState(() => !RESULT_CACHE.has(signature));
+
   useEffect(() => {
     let cancelled = false;
+
+    if (RESULT_CACHE.has(signature)) {
+      setHtml(htmlFromCache(signature));
+      setLoading(false);
+      return;
+    }
     setLoading(true);
 
     (async () => {
+      const errorsBefore = networkErrors;
       const entries = [...locRequests.entries()];
       if (entries.length === 0) {
         setHtml(buildLeafletHTML([], [], markerMode));
@@ -426,10 +458,10 @@ export default function TripMapView({
         const [query, metas] = entries[i];
         setProgress(`${i + 1} / ${entries.length}`);
 
-        let geo = await geocode(query, countryName);
+        let geo = await geocode(query);
         for (const alt of metas.find((m) => m.fallback)?.fallback ?? []) {
           if (geo) break;
-          geo = await geocode(alt, countryName);
+          geo = await geocode(alt);
         }
 
         if (geo) {
@@ -471,6 +503,8 @@ export default function TripMapView({
       }
 
       if (!cancelled) {
+        // Solo se guarda si no hubo errores de red; así un fallo puntual no deja el mapa incompleto para siempre.
+        if (networkErrors === errorsBefore) storeResult(signature, JSON.parse(JSON.stringify(pins)), routePoints);
         setHtml(buildLeafletHTML(offsetOverlappingDots(pins, markerMode), routePoints, markerMode));
         setMapVersion(v => v + 1);
         setLoading(false);
@@ -478,7 +512,7 @@ export default function TripMapView({
     })();
 
     return () => { cancelled = true; };
-  }, [locRequests, markerMode, countryName]);
+  }, [locRequests, markerMode, signature]);
 
   return (
     <View style={{ flex: 1 }}>
