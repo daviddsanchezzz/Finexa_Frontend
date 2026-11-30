@@ -62,7 +62,7 @@ const DAY_COLORS = [
 // ─── Geocoding cache (memory + localStorage para persistir entre sesiones) ──────
 
 const GEO_CACHE = new Map<string, GeoPoint | null>();
-const CACHE_KEY = "spendly_geo_cache_v2";
+const CACHE_KEY = "spendly_geo_cache_v3";
 
 function loadPersistedCache() {
   try {
@@ -81,7 +81,7 @@ function persistCache() {
 
 if (typeof localStorage !== "undefined") loadPersistedCache();
 
-async function geocode(query: string): Promise<GeoPoint | null> {
+async function geocodeRaw(query: string): Promise<GeoPoint | null> {
   if (GEO_CACHE.has(query)) return GEO_CACHE.get(query)!;
   try {
     const url =
@@ -91,10 +91,37 @@ async function geocode(query: string): Promise<GeoPoint | null> {
     const result = data[0] ? { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) } : null;
     GEO_CACHE.set(query, result);
     persistCache();
+    await sleep(1150); // Nominatim: máx. 1 petición/s (solo si se ha llamado a la red)
     return result;
   } catch {
     GEO_CACHE.set(query, null);
     persistCache();
+    return null;
+  }
+}
+
+function normalizeText(t: string): string {
+  return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+/**
+ * Geocodifica con el país del viaje como contexto. Sin él, un nombre ambiguo ("Hotel Panorama")
+ * devuelve el primer resultado del mundo (p. ej. un hotel de Hong Kong) y el mapa se aleja medio planeta.
+ * Primero se prueba "consulta, País"; si no hay resultado (p. ej. una parada en un país vecino) se usa la consulta sola.
+ */
+async function geocode(query: string, country?: string | null): Promise<GeoPoint | null> {
+  if (country && !normalizeText(query).includes(normalizeText(country))) {
+    const scoped = await geocodeRaw(`${query}, ${country}`);
+    if (scoped) return scoped;
+  }
+  return geocodeRaw(query);
+}
+
+function countryNameFromCode(code?: string | null): string | null {
+  if (!code || code.length !== 2) return null;
+  try {
+    return new Intl.DisplayNames(["es"], { type: "region" }).of(code.toUpperCase()) ?? null;
+  } catch {
     return null;
   }
 }
@@ -310,10 +337,14 @@ function MapFrame({ html }: { html: string }) {
 export default function TripMapView({
   planItems,
   markerMode = "numbered",
+  countryCode,
 }: {
   planItems: TripPlanItem[];
   markerMode?: "numbered" | "dots";
+  /** ISO2 del destino del viaje: se usa como contexto al geocodificar. */
+  countryCode?: string | null;
 }) {
+  const countryName = useMemo(() => countryNameFromCode(countryCode), [countryCode]);
   const [loading, setLoading] = useState(true);
   const [progress, setProgress] = useState("");
   const [html, setHtml] = useState("");
@@ -322,26 +353,31 @@ export default function TripMapView({
   const dayColorMap = useMemo(() => buildDayColorMap(planItems), [planItems]);
 
   const locRequests = useMemo(() => {
-    const seen = new Map<string, { color: string; displayName: string; itemTitle: string; order: number }[]>();
+    const seen = new Map<string, { color: string; displayName: string; itemTitle: string; order: number; fallback?: string[] }[]>();
 
-    const push = (query: string, color: string, displayName: string, itemTitle: string, order: number) => {
+    const push = (query: string, color: string, displayName: string, itemTitle: string, order: number, fallback?: string[]) => {
       if (!query.trim()) return;
       if (!seen.has(query)) seen.set(query, []);
-      seen.get(query)!.push({ color, displayName, itemTitle, order });
+      seen.get(query)!.push({ color, displayName, itemTitle, order, fallback });
     };
 
     planItems.forEach((item, idx) => {
       const color = colorForItem(item, dayColorMap, markerMode);
       if (item.type === "accommodation") {
         const d = item.accommodationDetails;
-        // Prefer city+country (cleaner query), fallback to full address or location
-        const q = (d
+        // Nombre del alojamiento + ciudad es lo que mejor encuentra Nominatim (las direcciones con
+        // códigos postales o abreviaturas suelen fallar); la dirección completa queda como alternativa.
+        const byName = d?.name ? [d.name, d.city].filter(Boolean).join(", ") : null;
+        const byAddress = (d
           ? d.address || null
             || (d.city && d.country ? `${d.city}, ${d.country}` : null)
             || d.name || null
           : null) ?? item.location ?? null;
+        const q = byName ?? byAddress;
+        // Alternativas si "nombre, ciudad" no da resultado: dirección completa y nombre solo (con el país del viaje).
+        const fb = byName ? [byAddress, d?.name].filter((x): x is string => !!x && x !== byName) : undefined;
         const displayName = d?.city || d?.name || item.location || item.title;
-        if (q) push(q, color, displayName, item.title, idx);
+        if (q) push(q, color, displayName, item.title, idx, fb);
       } else if (item.type === "flight") {
         // Origen y destino: campos estructurados, con fallback a "FROM → TO" parseado del título
         const fd = item.flightDetails;
@@ -390,8 +426,11 @@ export default function TripMapView({
         const [query, metas] = entries[i];
         setProgress(`${i + 1} / ${entries.length}`);
 
-        const wasCached = GEO_CACHE.has(query);
-        const geo = await geocode(query);
+        let geo = await geocode(query, countryName);
+        for (const alt of metas.find((m) => m.fallback)?.fallback ?? []) {
+          if (geo) break;
+          geo = await geocode(alt, countryName);
+        }
 
         if (geo) {
           // Route: one point per occurrence (preserves repeated locations like BCN at start and end)
@@ -429,7 +468,6 @@ export default function TripMapView({
           }
         }
 
-        if (!wasCached && i < entries.length - 1) await sleep(1150);
       }
 
       if (!cancelled) {
@@ -440,7 +478,7 @@ export default function TripMapView({
     })();
 
     return () => { cancelled = true; };
-  }, [locRequests, markerMode]);
+  }, [locRequests, markerMode, countryName]);
 
   return (
     <View style={{ flex: 1 }}>
