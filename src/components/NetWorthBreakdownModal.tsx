@@ -108,7 +108,7 @@ function AdjustmentsExplanation({
   const hasExcluded = Math.abs(excludedNet) >= 0.005;
   const unexplained = adjustments - (hasExcluded ? excludedNet : 0);
   const startLabel = baselineInfo
-    ? `Patrimonio al ${baselineInfo.label} (${baselineInfo.manual ? "escrito a mano" : "calculado"})`
+    ? `Patrimonio al ${baselineInfo.label} (${baselineInfo.manual ? "guardado" : "calculado"})`
     : "Patrimonio inicial";
   const bullets: string[] = [];
   if (Math.abs(unexplained) >= 0.005) {
@@ -116,7 +116,7 @@ function AdjustmentsExplanation({
     if (baselineInfo) {
       bullets.push(
         baselineInfo.manual
-          ? `El ${baselineInfo.label} se escribió a mano y no coincide con la suma real de tus cuentas ese día.`
+          ? `El ${baselineInfo.label} es un valor guardado (lo fija el cierre automático del día 1 a las 05:00, o lo editaste tú). Si después llegan valoraciones de inversión con fecha del mes anterior —los precios de los fondos de ayer se guardan a media mañana—, suben tus cuentas pero no ese cierre.`
           : `El ${baselineInfo.label} se calculó arrastrando los meses anteriores y puede haberse desviado de tus cuentas reales (por ejemplo, un mes sin el resultado de inversiones registrado).`
       );
     }
