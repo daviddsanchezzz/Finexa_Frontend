@@ -1,5 +1,5 @@
 // src/screens/Trips/components/TripExpensesSection.tsx
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, ScrollView, Pressable, Alert, Linking, TouchableOpacity, Modal, ActivityIndicator, TextInput } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "../../../../../theme/theme";
@@ -600,7 +600,14 @@ const entries = useMemo(() => {
     return [...planRows, ...registeredRows];
   }, [filtered, visibleTxs]);
 
-  if (entries.length === 0 && transactions.length === 0) {
+  // Si solo hay "nuevos gastos" por clasificar (p. ej. uno creado desde una transacción), hay que mostrar
+  // la pantalla completa —con la pestaña "Nuevos gastos"— y no el aviso de "sin costes", que los ocultaba.
+  const onlyPending = entries.length === 0 && transactions.length === 0 && pendingItems.length > 0;
+  useEffect(() => {
+    if (onlyPending) setSubTab("pending");
+  }, [onlyPending]);
+
+  if (entries.length === 0 && transactions.length === 0 && pendingItems.length === 0) {
     return (
       <View className="flex-1 items-center justify-center px-6">
         <Ionicons name="receipt-outline" size={22} color="#94A3B8" />
