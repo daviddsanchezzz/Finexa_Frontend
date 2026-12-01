@@ -6,6 +6,7 @@ import {
   filterTransactionsForStats,
   mapManualMonthRows,
   mapInvestmentSnapshotRows,
+  MONTH_NAMES_ES,
   type WealthPoint,
   type MonthSummary,
   type YearSummary,
@@ -51,6 +52,12 @@ export interface NetWorthTrend {
   // Estadísticas movidas a NetWorthScreen > Evolución).
   monthsByYear: Record<number, MonthSummary[]>;
   globalSummaryList: YearSummary[];
+  // Para explicar "Ajustes y conciliación" (periodDelta - ahorro - inversión):
+  // qué cierre se usa como punto de partida y si se escribió a mano o se calculó.
+  baselineInfo: { label: string; amount: number; manual: boolean } | null;
+  // Ingresos menos gastos de movimientos activos que NO cuentan en estadísticas
+  // (excludeFromStats) pero sí mueven el saldo de las cuentas, dentro del periodo.
+  periodExcludedNet: number;
 }
 
 const MAX_SPARKLINE_POINTS = 6;
@@ -103,7 +110,7 @@ export function useNetWorthTrend(filterType: NetWorthFilterType = "month"): NetW
 
   return useMemo(() => {
     if (!seriesQuery.data || !netWorthQuery.data) {
-      return { isLoading, isError, current: 0, wallets: [], periodDelta: 0, periodSavings: 0, periodLabel: "", pctChange: 0, sparkline: [], series: [], monthsByYear: {}, globalSummaryList: [] };
+      return { isLoading, isError, current: 0, wallets: [], periodDelta: 0, periodSavings: 0, periodLabel: "", pctChange: 0, sparkline: [], series: [], monthsByYear: {}, globalSummaryList: [], baselineInfo: null, periodExcludedNet: 0 };
     }
 
     const now = new Date();
@@ -114,9 +121,10 @@ export function useNetWorthTrend(filterType: NetWorthFilterType = "month"): NetW
       (tx: any) => tx.type === "income" || tx.type === "expense"
     );
 
+    const manualData = mapManualMonthRows(seriesQuery.data.manual);
     const { wealthSeries, globalSummaryList, monthsByYear } = computeWealthSeries({
       transactions: incomeExpense,
-      manualData: mapManualMonthRows(seriesQuery.data.manual),
+      manualData,
       snapshots: mapInvestmentSnapshotRows(seriesQuery.data.snapshots),
       currentYear,
       currentMonth,
@@ -137,6 +145,7 @@ export function useNetWorthTrend(filterType: NetWorthFilterType = "month"): NetW
     };
 
     let baseline = 0;
+    let baselineInfo: NetWorthTrend["baselineInfo"] = null;
     let periodLabel = "este mes";
     let periodStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
@@ -144,6 +153,7 @@ export function useNetWorthTrend(filterType: NetWorthFilterType = "month"): NetW
       const finishedYears = globalSummaryList.filter((y) => y.year < currentYear);
       const lastYear = finishedYears[finishedYears.length - 1];
       baseline = lastYear ? lastYear.finalAmount : 0;
+      if (lastYear) baselineInfo = { label: `cierre de ${lastYear.year}`, amount: lastYear.finalAmount, manual: false };
       periodLabel = "este año";
       periodStart = new Date(now.getFullYear(), 0, 1);
     } else if (filterType === "week") {
@@ -158,11 +168,34 @@ export function useNetWorthTrend(filterType: NetWorthFilterType = "month"): NetW
       // month, all y custom -> comparar con el último mes cerrado.
       const lastClosed: WealthPoint | undefined = wealthSeries[wealthSeries.length - 1];
       baseline = lastClosed?.finalAmount ?? 0;
+      if (lastClosed) {
+        const manualClose = manualData[lastClosed.year]?.[lastClosed.month]?.finalBalance;
+        baselineInfo = {
+          label: `cierre de ${MONTH_NAMES_ES[lastClosed.month].toLowerCase()}`,
+          amount: lastClosed.finalAmount,
+          manual: manualClose !== undefined && manualClose !== null,
+        };
+      }
       periodLabel = "este mes";
     }
 
     const periodDelta = current - baseline;
     const periodSavings = netflowSince(periodStart);
+
+    // Movimientos que cambian el saldo de las cuentas pero que Estadísticas deja fuera.
+    const periodExcludedNet = (seriesQuery.data.transactions as any[])
+      .filter(
+        (tx) =>
+          (tx.type === "income" || tx.type === "expense") &&
+          tx.active !== false &&
+          tx.isRecurring === false &&
+          tx.excludeFromStats === true &&
+          new Date(tx.date).getTime() >= periodStart.getTime()
+      )
+      .reduce((sum, tx) => {
+        const amount = Math.abs(tx.baseAmount ?? tx.amount);
+        return sum + (tx.type === "income" ? amount : -amount);
+      }, 0);
     const pctChange = baseline !== 0 ? (periodDelta / Math.abs(baseline)) * 100 : 0;
 
     const sparkline = wealthSeries
@@ -170,6 +203,6 @@ export function useNetWorthTrend(filterType: NetWorthFilterType = "month"): NetW
       .map((p) => ({ label: p.label, value: p.finalAmount }));
     sparkline.push({ label: "Hoy", value: current });
 
-    return { isLoading, isError, current, wallets: netWorthQuery.data.wallets, periodDelta, periodSavings, periodLabel, pctChange, sparkline, series: wealthSeries, monthsByYear, globalSummaryList };
+    return { isLoading, isError, current, wallets: netWorthQuery.data.wallets, periodDelta, periodSavings, periodLabel, pctChange, sparkline, series: wealthSeries, monthsByYear, globalSummaryList, baselineInfo, periodExcludedNet };
   }, [seriesQuery.data, netWorthQuery.data, isLoading, isError, filterType]);
 }

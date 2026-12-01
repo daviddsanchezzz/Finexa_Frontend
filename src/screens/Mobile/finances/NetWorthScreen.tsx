@@ -1052,6 +1052,8 @@ export default function NetWorthScreen({ navigation, isPinnedModuleTab = false }
         savings={netTrend.periodSavings}
         investmentResult={currentInvestmentResult}
         adjustments={currentAdjustments}
+        baselineInfo={netTrend.baselineInfo}
+        excludedNet={netTrend.periodExcludedNet}
       />
     </SafeAreaView>
   );
