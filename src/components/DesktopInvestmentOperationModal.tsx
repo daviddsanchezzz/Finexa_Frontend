@@ -15,6 +15,7 @@ import { Ionicons } from "@expo/vector-icons";
 import api from "../api/api";
 import { colors } from "../theme/theme";
 import { formatEuro } from "../utils/currency";
+import { currencySymbol, formatImpliedRate, resolveSwapAmountIn, swapNeedsSeparateAmounts } from "../utils/swapCurrency";
 import { isLogoUrl } from "../constants/bankPresets";
 
 type OperationType = "buy" | "sell" | "transfer_in" | "transfer_out" | "swap";
@@ -24,6 +25,7 @@ export type InvestmentAssetLite = {
   id: number;
   name: string;
   type: InvestmentAssetType;
+  currency?: string | null;
 };
 
 type WalletLite = {
@@ -221,6 +223,11 @@ export default function DesktopInvestmentOperationModal({
   const [amountIn, setAmountIn] = useState("");
   const [description, setDescription] = useState("");
 
+  // Traspaso entre monedas distintas (p. ej. USD -> EUR): el importe de entrada es obligatorio y va en la moneda del destino.
+  const fromCurrency = fromAsset?.currency || "EUR";
+  const toCurrency = toAsset?.currency || "EUR";
+  const swapSeparate = opType === "swap" && !!toAsset && swapNeedsSeparateAmounts(fromAsset?.currency, toAsset?.currency);
+
   const amountRef = useRef<any>(null);
 
   const tints = useMemo(
@@ -332,6 +339,8 @@ export default function DesktopInvestmentOperationModal({
       if (amountIn.trim()) {
         const inN = moneyToNumber(amountIn);
         if (!Number.isFinite(inN) || inN <= 0) return false;
+      } else if (swapSeparate) {
+        return false; // monedas distintas: no se asume 1:1
       }
       return true;
     }
@@ -375,7 +384,9 @@ export default function DesktopInvestmentOperationModal({
 
       if (opType === "swap") {
         const outN = moneyToNumber(amountOut);
-        const inN = amountIn.trim() ? moneyToNumber(amountIn) : outN;
+        const inN = swapSeparate
+          ? resolveSwapAmountIn({ amountOut: outN, amountInInput: amountIn.trim() ? moneyToNumber(amountIn) : null, separate: true })
+          : amountIn.trim() ? moneyToNumber(amountIn) : outN;
 
         await api.post("/investments/swap", {
           fromAssetId: fromAsset!.id,
@@ -629,7 +640,9 @@ export default function DesktopInvestmentOperationModal({
                   <Section title={opType === "swap" ? "Cantidad (swap)" : "Cantidad"}>
                     {opType === "swap" ? (
                       <View style={{ width: "100%" }}>
-                        <Text style={{ fontSize: 12, fontWeight: "700", color: "#94A3B8" }}>Salida</Text>
+                        <Text style={{ fontSize: 12, fontWeight: "700", color: "#94A3B8" }}>
+                          {swapSeparate ? `Salida (${fromCurrency})` : "Salida"}
+                        </Text>
                         <View style={{ flexDirection: "row", alignItems: "flex-end", marginTop: 6 }}>
                           <TextInput
                             value={amountOut}
@@ -651,17 +664,19 @@ export default function DesktopInvestmentOperationModal({
                             blurOnSubmit={false}
                           />
                           <Text style={{ fontSize: 20, fontWeight: "700", color: "#94A3B8", marginLeft: 6, paddingBottom: 10 }}>
-                            €
+                            {currencySymbol(fromCurrency)}
                           </Text>
                         </View>
 
                         <View style={{ marginTop: 10 }}>
-                          <Text style={{ fontSize: 12, fontWeight: "700", color: "#94A3B8" }}>Entrada (opcional)</Text>
+                          <Text style={{ fontSize: 12, fontWeight: "700", color: swapSeparate ? "#2563EB" : "#94A3B8" }}>
+                            {swapSeparate ? `Entrada (${toCurrency}) · obligatoria` : "Entrada (opcional)"}
+                          </Text>
                           <View style={{ flexDirection: "row", alignItems: "flex-end", marginTop: 6 }}>
                             <TextInput
                               value={amountIn}
                               onChangeText={(t) => setAmountIn(t.replace(".", ","))}
-                              placeholder="Si vacío = salida"
+                              placeholder={swapSeparate ? "Lo que llega, ya con cambio y comisiones" : "Si vacío = salida"}
                               placeholderTextColor="#CBD5E1"
                               inputMode="decimal"
                               style={{
@@ -674,9 +689,14 @@ export default function DesktopInvestmentOperationModal({
                               }}
                             />
                             <Text style={{ fontSize: 18, fontWeight: "700", color: "#94A3B8", marginLeft: 6, paddingBottom: 10 }}>
-                              €
+                              {currencySymbol(toCurrency)}
                             </Text>
                           </View>
+                          {swapSeparate && !!formatImpliedRate(moneyToNumber(amountOut), moneyToNumber(amountIn), fromCurrency, toCurrency) && (
+                            <Text style={{ marginTop: 6, fontSize: 12, fontWeight: "700", color: "#2563EB" }}>
+                              Cotización implícita: {formatImpliedRate(moneyToNumber(amountOut), moneyToNumber(amountIn), fromCurrency, toCurrency)}
+                            </Text>
+                          )}
                         </View>
                       </View>
                     ) : (
@@ -899,7 +919,9 @@ export default function DesktopInvestmentOperationModal({
                         inputMode="decimal"
                         style={{ marginLeft: 10, flex: 1, fontSize: 13, fontWeight: "600", color: "#0F172A" }}
                       />
-                      <Text style={{ fontSize: 12, fontWeight: "700", color: "#94A3B8" }}>€</Text>
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: "#94A3B8" }}>
+                        {opType === "swap" ? currencySymbol(fromCurrency) : "€"}
+                      </Text>
                     </View>
 
                     <Text style={{ marginTop: 8, fontSize: 12, fontWeight: "600", color: "#94A3B8" }}>
