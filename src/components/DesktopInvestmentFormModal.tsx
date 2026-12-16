@@ -220,6 +220,8 @@ export default function DesktopInvestmentFormModal({ visible, onClose, assetId, 
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Error al guardar o eliminar (p. ej. 409 "Ya tienes una inversión llamada…"): se muestra en el aviso de arriba.
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [isArchived, setIsArchived] = useState(false);
 
   const [name, setName] = useState("");
@@ -324,6 +326,7 @@ export default function DesktopInvestmentFormModal({ visible, onClose, assetId, 
     if (payload.currency && !isValidCurrencyCode(payload.currency)) return;
 
     try {
+      setSaveError(null);
       setSaving(true);
 
       if (isEdit) {
@@ -335,8 +338,9 @@ export default function DesktopInvestmentFormModal({ visible, onClose, assetId, 
 
       onSaved?.();
       onClose();
-    } catch (e) {
+    } catch (e: any) {
       console.error("❌ Error saving asset (modal):", e);
+      setSaveError(String(e?.response?.data?.message || (isEdit ? "No se pudo actualizar la inversión." : "No se pudo crear la inversión.")));
     } finally {
       setSaving(false);
     }
@@ -346,12 +350,14 @@ export default function DesktopInvestmentFormModal({ visible, onClose, assetId, 
     if (!assetId) return;
 
     try {
+      setSaveError(null);
       setSaving(true);
       await api.delete(`/investments/assets/${assetId}`);
       onSaved?.();
       onClose();
-    } catch (e) {
+    } catch (e: any) {
       console.error("❌ Error deleting asset (modal):", e);
+      setSaveError(String(e?.response?.data?.message || "No se pudo eliminar la inversión."));
     } finally {
       setSaving(false);
     }
@@ -544,11 +550,11 @@ export default function DesktopInvestmentFormModal({ visible, onClose, assetId, 
           </View>
 
           {/* Body */}
-          {!!(archiveError || unarchiveError) && (
+          {!!(saveError || archiveError || unarchiveError) && (
             <View style={{ marginHorizontal: px(16), marginTop: px(12), padding: px(10), borderRadius: px(10), backgroundColor: "#FFFBEB", borderWidth: 1, borderColor: "#FDE68A", flexDirection: "row", alignItems: "center", gap: px(8) }}>
               <Ionicons name="warning-outline" size={px(15)} color="#D97706" />
-              <Text style={[textStyles.caption, { flex: 1, fontSize: fs(11), fontWeight: "700", color: "#92400E" }]}>{archiveError || unarchiveError}</Text>
-              <TouchableOpacity onPress={() => { setArchiveError(null); setUnarchiveError(null); }} activeOpacity={0.8}>
+              <Text style={[textStyles.caption, { flex: 1, fontSize: fs(11), fontWeight: "700", color: "#92400E" }]}>{saveError || archiveError || unarchiveError}</Text>
+              <TouchableOpacity onPress={() => { setSaveError(null); setArchiveError(null); setUnarchiveError(null); }} activeOpacity={0.8}>
                 <Ionicons name="close-outline" size={px(15)} color="#D97706" />
               </TouchableOpacity>
             </View>
