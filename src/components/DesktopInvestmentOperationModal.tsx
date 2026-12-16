@@ -15,7 +15,7 @@ import { Ionicons } from "@expo/vector-icons";
 import api from "../api/api";
 import { colors } from "../theme/theme";
 import { formatEuro } from "../utils/currency";
-import { currencySymbol, formatImpliedRate, resolveSwapAmountIn, swapNeedsSeparateAmounts } from "../utils/swapCurrency";
+import { currencySymbol, formatImpliedRate, formatPlainDecimal, resolveSwapAmountIn, shortDate, swapNeedsSeparateAmounts, transferAllFields, type Holding } from "../utils/swapCurrency";
 import { isLogoUrl } from "../constants/bankPresets";
 
 type OperationType = "buy" | "sell" | "transfer_in" | "transfer_out" | "swap";
@@ -222,6 +222,51 @@ export default function DesktopInvestmentOperationModal({
   const [amountOut, setAmountOut] = useState("");
   const [amountIn, setAmountIn] = useState("");
   const [description, setDescription] = useState("");
+
+  // Valor de la última valoración, participaciones y fecha de cada inversión (de /investments/summary).
+  const [holdings, setHoldings] = useState<Record<number, Holding>>({});
+  useEffect(() => {
+    if (!visible) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await api.get("/investments/summary");
+        const rows: any[] = Array.isArray(res.data?.assets) ? res.data.assets : [];
+        const map: Record<number, Holding> = {};
+        for (const r of rows) {
+          map[Number(r.id)] = {
+            value: Number(r.currentValue ?? 0),
+            quantity: Number(r.quantity ?? 0),
+            currency: r.currency ?? null,
+            lastValuationDate: r.lastValuationDate ?? null,
+          };
+        }
+        if (!cancelled) setHoldings(map);
+      } catch (e) {
+        console.error("DesktopInvestmentOperationModal: no se pudo cargar el valor de las inversiones:", e);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [visible]);
+
+  const holdingLine = (a: InvestmentAssetLite | null) => {
+    const h = a ? holdings[a.id] : undefined;
+    if (!a || !h) return "";
+    const parts: string[] = [h.value > 0 ? `Valor: ${formatMoney(h.value, h.currency || "EUR")}` : "Sin valoración"];
+    const d = shortDate(h.lastValuationDate);
+    if (d && h.value > 0) parts.push(`a ${d}`);
+    parts.push(`${formatPlainDecimal(h.quantity, 8) || "0"} participaciones`);
+    return parts.join(" · ");
+  };
+
+  // "Transferir todo": importe de salida = valor de la última valoración; participaciones = todas las del origen.
+  const canTransferAll = !!fromAsset && !!transferAllFields(holdings[fromAsset.id]);
+  const onTransferAll = () => {
+    const f = fromAsset ? transferAllFields(holdings[fromAsset.id]) : null;
+    if (!f) return;
+    if (f.amount) setAmountOut(f.amount);
+    if (f.quantity) setQuantity(f.quantity);
+  };
 
   // Traspaso entre monedas distintas (p. ej. USD -> EUR): el importe de entrada es obligatorio y va en la moneda del destino.
   const fromCurrency = fromAsset?.currency || "EUR";
@@ -843,6 +888,14 @@ export default function DesktopInvestmentOperationModal({
                         })}
                       </View>
                     </ScrollView>
+                    {!!fromAsset && (
+                      <View style={{ marginTop: 8, flexDirection: "row", alignItems: "center", flexWrap: "wrap" }}>
+                        {!!holdingLine(fromAsset) && (
+                          <Text style={{ fontSize: 12, fontWeight: "600", color: "#64748B", marginRight: 10 }}>{holdingLine(fromAsset)}</Text>
+                        )}
+                        <Chip label="Transferir todo" active={false} disabled={!canTransferAll} onPress={onTransferAll} tint={tints.swap} />
+                      </View>
+                    )}
                   </Section>
 
                   <Section title="Activo destino">
@@ -869,6 +922,9 @@ export default function DesktopInvestmentOperationModal({
                         })}
                       </View>
                     </ScrollView>
+                    {!!toAsset && !!holdingLine(toAsset) && (
+                      <Text style={{ marginTop: 8, fontSize: 12, fontWeight: "600", color: "#64748B" }}>{holdingLine(toAsset)}</Text>
+                    )}
                   </Section>
                 </>
               ) : (
