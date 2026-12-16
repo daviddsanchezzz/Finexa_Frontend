@@ -23,6 +23,7 @@ import NumericCalculatorKeyboard from "../../../../components/NumericCalculatorK
 import { markInvestmentsDirty } from "../../../../utils/investmentsInvalidation";
 import CrossPlatformDateTimePicker from "../../../../components/CrossPlatformDateTimePicker";
 import { formatEuro } from "../../../../utils/currency";
+import { currencySymbol, formatImpliedRate, resolveSwapAmountIn, swapNeedsSeparateAmounts } from "../../../../utils/swapCurrency";
 import { getCryptoLogoUrl } from "../../../../constants/bankPresets";
 import { FormTextField } from "../../../../components/creation";
 
@@ -35,6 +36,7 @@ type InvestmentAssetLite = {
   abbreviation?: string | null;
   identificator?: string | null;
   type: InvestmentAssetType;
+  currency?: string | null;
   active?: boolean;
 };
 
@@ -219,6 +221,8 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
   const [toAsset,        setToAsset]        = useState<InvestmentAssetLite | null>(null);
 
   const [amount,      setAmount]      = useState("");
+  // Importe que ENTRA en el activo destino (solo si su moneda es distinta de la del origen).
+  const [amountIn,    setAmountIn]    = useState("");
   const [calcVisible, setCalcVisible] = useState(false);
   const [calcExpression, setCalcExpression] = useState("");
   const [fee,         setFee]         = useState("");
@@ -229,6 +233,12 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
   const [quantity,    setQuantity]    = useState("");
   const [quantityOut, setQuantityOut] = useState("");
   const [quantityIn,  setQuantityIn]  = useState("");
+
+  // Traspaso entre monedas distintas (p. ej. fondo en USD -> fondo en EUR): se piden los dos importes.
+  const fromCurrency = fromAsset?.currency || "EUR";
+  const toCurrency = toAsset?.currency || "EUR";
+  const swapSeparate = mode === "swap" && !!toAsset && swapNeedsSeparateAmounts(fromAsset?.currency, toAsset?.currency);
+  const amountInN = amountIn.trim() ? parseAmount(amountIn) : null;
 
   // ── data ──────────────────────────────────────────────────────────────────
   const fetchAssets = useCallback(async () => {
@@ -278,10 +288,26 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
       setToAsset(null);
       setSelectedWallet(null);
       setAmount(fmtDecimal(Math.abs(Number(editData.amount || 0))));
+      setAmountIn("");
       setFee(fmtDecimal(editData.fee));
       setQuantityOut(fmtDecimal(editData.quantity));
       setQuantityIn("");
       setQuantity("");
+
+      // Pata de entrada del traspaso (activo destino, su importe y participaciones), para poder editarla.
+      (async () => {
+        try {
+          const res = await api.get("/investments/operations");
+          const ops: any[] = Array.isArray(res.data) ? res.data : [];
+          const inLeg = ops.find((o) => o.swapGroupId === editData.swapGroupId && String(o.type) === "swap_in");
+          if (!inLeg) return;
+          setToAsset(assetList.find((a) => a.id === inLeg.assetId) || null);
+          setAmountIn(fmtDecimal(Math.abs(Number(inLeg.amount || 0))));
+          setQuantityIn(fmtDecimal(inLeg.quantity));
+        } catch (e) {
+          console.error("InvestmentOperationScreen: no se pudo cargar la pata de entrada del traspaso:", e);
+        }
+      })();
     } else {
       const newMode: OperationMode = opType === "sell" || opType === "transfer_out" ? "sell" : "buy";
       setMode(newMode);
@@ -317,7 +343,7 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
     setFromAsset(first);
     setToAsset(null);
     setSelectedWallet(walletList[0] || null);
-    setAmount(""); setFee(""); setDescription("");
+    setAmount(""); setAmountIn(""); setFee(""); setDescription("");
     setQuantity(""); setQuantityOut(""); setQuantityIn("");
   }, [defaultAssetId, isEditing, prefillFromEdit]);
 
@@ -346,6 +372,8 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
 
     if (mode === "swap") {
       if (!fromAsset || !toAsset || fromAsset.id === toAsset.id) return false;
+      // Monedas distintas: el importe de entrada es obligatorio (no se asume 1:1).
+      if (swapSeparate && !(amountInN !== null && Number.isFinite(amountInN) && amountInN > 0)) return false;
       if (quantityOut.trim()) {
         const q = parseQty(quantityOut);
         if (!Number.isFinite(q) || q <= 0) return false;
@@ -363,7 +391,7 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
       if (!Number.isFinite(q) || q <= 0) return false;
     }
     return true;
-  }, [amount, fee, fromAsset, loading, mode, quantity, quantityIn, quantityOut, saving, selectedAsset, selectedWallet, toAsset]);
+  }, [amount, amountInN, fee, fromAsset, loading, mode, quantity, quantityIn, quantityOut, saving, selectedAsset, selectedWallet, swapSeparate, toAsset]);
 
   // ── submit ────────────────────────────────────────────────────────────────
   const handleSubmit = useCallback(async () => {
@@ -380,7 +408,9 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
         const qInN  = quantityIn.trim()  ? parseQty(quantityIn)  : undefined;
         const body = {
           fromAssetId: fromAsset!.id, toAssetId: toAsset!.id,
-          amountOut: amtN, amountIn: amtN,
+          amountOut: amtN,
+          // Misma moneda: 1:1 como siempre. Monedas distintas: el importe que entra, en la moneda del destino.
+          amountIn: resolveSwapAmountIn({ amountOut: amtN, amountInInput: amountInN, separate: swapSeparate }),
           fee: feeN || 0, date: dateIso, description: desc,
           ...(qOutN !== undefined ? { quantityOut: qOutN } : {}),
           ...(qInN  !== undefined ? { quantityIn:  qInN  } : {}),
@@ -414,7 +444,7 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
     } finally {
       setSaving(false);
     }
-  }, [amount, canSave, description, editData, fee, fromAsset, isEditing, isSwapEdit, mode, navigation, quantity, quantityIn, quantityOut, selectedAsset, selectedWallet, toAsset]);
+  }, [amount, amountInN, canSave, description, editData, fee, fromAsset, isEditing, isSwapEdit, mode, navigation, quantity, quantityIn, quantityOut, selectedAsset, selectedWallet, swapSeparate, toAsset]);
 
   // ── mode change ───────────────────────────────────────────────────────────
   const onChangeMode = useCallback((next: OperationMode) => {
@@ -521,7 +551,7 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
             >
               {mode === "swap" && (
                 <Text style={{ fontSize: 12, color: "#94A3B8", fontWeight: "600", marginBottom: 4 }}>
-                  Importe (venta = compra)
+                  {swapSeparate ? `Importe que sale (${fromCurrency})` : "Importe (venta = compra)"}
                 </Text>
               )}
               {!!calcExpression && (
@@ -541,12 +571,18 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
                 >
                   {amount || "0,00"}
                 </Text>
-                <FontAwesome5
-                  name="euro-sign"
-                  size={22}
-                  color="#94A3B8"
-                  style={{ marginLeft: 6, marginBottom: 7 }}
-                />
+                {mode === "swap" && currencySymbol(fromCurrency) !== "€" ? (
+                  <Text style={{ fontSize: 22, fontWeight: "700", color: "#94A3B8", marginLeft: 6, marginBottom: 7 }}>
+                    {currencySymbol(fromCurrency)}
+                  </Text>
+                ) : (
+                  <FontAwesome5
+                    name="euro-sign"
+                    size={22}
+                    color="#94A3B8"
+                    style={{ marginLeft: 6, marginBottom: 7 }}
+                  />
+                )}
               </View>
             </TouchableOpacity>
 
@@ -643,6 +679,27 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
               </>
             )}
 
+            {/* IMPORTE QUE ENTRA (monedas distintas) */}
+            {swapSeparate ? (
+              <View style={{ marginBottom: 14 }}>
+                <FormTextField
+                  label={`Importe que entra (${toCurrency})`}
+                  value={amountIn}
+                  onChangeText={(t) => setAmountIn(t.replace(".", ","))}
+                  inputMode="decimal"
+                  suffix={currencySymbol(toCurrency)}
+                  hint="Lo que realmente llega a la inversión destino, ya con el cambio y las comisiones."
+                  onFocus={closeCalc}
+                  returnKeyType="done"
+                />
+                {!!formatImpliedRate(parseAmount(amount), amountInN ?? NaN, fromCurrency, toCurrency) && (
+                  <Text style={{ marginTop: 6, fontSize: 12, fontWeight: "700", color: "#2563EB" }}>
+                    Cotización implícita: {formatImpliedRate(parseAmount(amount), amountInN ?? NaN, fromCurrency, toCurrency)}
+                  </Text>
+                )}
+              </View>
+            ) : null}
+
             {/* PARTICIPACIONES */}
             {mode === "swap" ? (
               <View style={{ gap: 14, marginBottom: 14 }}>
@@ -683,7 +740,7 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
                 value={fee}
                 onChangeText={(t) => setFee(t.replace(".", ","))}
                 inputMode="decimal"
-                suffix="€"
+                suffix={mode === "swap" ? currencySymbol(fromCurrency) : "€"}
                 onFocus={closeCalc}
                 returnKeyType="done"
               />
