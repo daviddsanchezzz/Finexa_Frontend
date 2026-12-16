@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { currencySymbol, formatImpliedRate, impliedRate, resolveSwapAmountIn, swapNeedsSeparateAmounts } from './swapCurrency';
+import { currencySymbol, formatImpliedRate, formatPlainDecimal, impliedRate, resolveSwapAmountIn, shortDate, swapNeedsSeparateAmounts, transferAllFields } from './swapCurrency';
 
 describe('swapNeedsSeparateAmounts', () => {
   it('USD -> EUR pide dos importes; misma moneda o moneda desconocida, no', () => {
@@ -45,5 +45,35 @@ describe('currencySymbol', () => {
     expect(currencySymbol('eur')).toBe('€');
     expect(currencySymbol('XYZ')).toBe('XYZ');
     expect(currencySymbol(undefined)).toBe('€');
+  });
+});
+
+describe('transferAllFields ("Transferir todo")', () => {
+  it('importe = valor de la última valoración y participaciones = todas', () => {
+    expect(transferAllFields({ value: 6313.64, quantity: 120.5 })).toEqual({ amount: '6313,64', quantity: '120,5' });
+  });
+  it('redondea el importe a 2 decimales y conserva hasta 8 en las participaciones', () => {
+    expect(transferAllFields({ value: 100.005, quantity: 0.123456789 })).toEqual({ amount: '100,01', quantity: '0,12345679' });
+  });
+  it('si falta una de las dos, devuelve la otra vacía', () => {
+    expect(transferAllFields({ value: 500, quantity: 0 })).toEqual({ amount: '500', quantity: '' });
+    expect(transferAllFields({ value: 0, quantity: 3 })).toEqual({ amount: '', quantity: '3' });
+  });
+  it('sin nada que transferir, null', () => {
+    expect(transferAllFields({ value: 0, quantity: 0 })).toBeNull();
+    expect(transferAllFields(null)).toBeNull();
+  });
+});
+
+describe('formatPlainDecimal / shortDate', () => {
+  it('coma decimal sin ceros sobrantes', () => {
+    expect(formatPlainDecimal(12.5, 8)).toBe('12,5');
+    expect(formatPlainDecimal(3, 8)).toBe('3');
+    expect(formatPlainDecimal(Number.NaN, 2)).toBe('');
+  });
+  it('fecha corta en español', () => {
+    expect(shortDate('2026-12-12T00:00:00.000Z')).toBe('12 dic');
+    expect(shortDate(null)).toBe('');
+    expect(shortDate('basura')).toBe('');
   });
 });

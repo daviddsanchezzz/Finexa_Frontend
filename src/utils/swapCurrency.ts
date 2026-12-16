@@ -45,3 +45,47 @@ export function resolveSwapAmountIn(params: { amountOut: number; amountInInput: 
   if (amountInInput === null || !Number.isFinite(amountInInput) || amountInInput <= 0) return NaN;
   return amountInInput;
 }
+
+// ── Valor actual y participaciones de una inversión (para el traspaso) ──────────────────────────────
+
+/** Lo que se sabe de una inversión hoy: valor de su última valoración, participaciones y fecha de esa valoración. */
+export interface Holding {
+  value: number;
+  quantity: number;
+  currency?: string | null;
+  lastValuationDate?: string | null;
+}
+
+/** Número con coma decimal y sin ceros sobrantes: 12.5 -> "12,5"; 3 -> "3"; 0.123456789 -> "0,12345679". */
+export function formatPlainDecimal(n: number, maxDecimals: number): string {
+  if (!Number.isFinite(n)) return "";
+  const fixed = n.toFixed(maxDecimals);
+  const trimmed = fixed.includes(".") ? fixed.replace(/0+$/, "").replace(/\.$/, "") : fixed;
+  return trimmed.replace(".", ",");
+}
+
+/**
+ * Datos para "Transferir todo": el importe es el valor de la última valoración (2 decimales) y las participaciones,
+ * todas las que hay. Null si no hay nada que transferir (valor y participaciones a 0).
+ */
+export function transferAllFields(h?: Holding | null): { amount: string; quantity: string } | null {
+  if (!h) return null;
+  const value = Number(h.value);
+  const qty = Number(h.quantity);
+  const hasValue = Number.isFinite(value) && value > 0;
+  const hasQty = Number.isFinite(qty) && qty > 0;
+  if (!hasValue && !hasQty) return null;
+  return {
+    amount: hasValue ? formatPlainDecimal(Math.round(value * 100) / 100, 2) : "",
+    quantity: hasQty ? formatPlainDecimal(qty, 8) : "",
+  };
+}
+
+/** "12 dic" a partir de una fecha ISO; cadena vacía si no hay o no es válida. */
+export function shortDate(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const months = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  return `${d.getUTCDate()} ${months[d.getUTCMonth()]}`;
+}

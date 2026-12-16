@@ -23,7 +23,7 @@ import NumericCalculatorKeyboard from "../../../../components/NumericCalculatorK
 import { markInvestmentsDirty } from "../../../../utils/investmentsInvalidation";
 import CrossPlatformDateTimePicker from "../../../../components/CrossPlatformDateTimePicker";
 import { formatEuro } from "../../../../utils/currency";
-import { currencySymbol, formatImpliedRate, resolveSwapAmountIn, swapNeedsSeparateAmounts } from "../../../../utils/swapCurrency";
+import { currencySymbol, formatImpliedRate, formatPlainDecimal, resolveSwapAmountIn, shortDate, swapNeedsSeparateAmounts, transferAllFields, type Holding } from "../../../../utils/swapCurrency";
 import { getCryptoLogoUrl } from "../../../../constants/bankPresets";
 import { FormTextField } from "../../../../components/creation";
 
@@ -212,6 +212,8 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
   const [mode,    setMode]    = useState<OperationMode>("buy");
 
   const [assets,  setAssets]  = useState<InvestmentAssetLite[]>([]);
+  // Valor de la última valoración, participaciones y fecha de cada inversión (de /investments/summary).
+  const [holdings, setHoldings] = useState<Record<number, Holding>>({});
   const [wallets, setWallets] = useState<WalletLite[]>([]);
   const [walletError, setWalletError] = useState<string | null>(null);
 
@@ -246,6 +248,22 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
     const list: InvestmentAssetLite[] = Array.isArray(res.data) ? res.data : res.data?.assets ?? [];
     const active = list.filter((a) => a.active ?? true).sort((a, b) => a.name.localeCompare(b.name));
     setAssets(active);
+    try {
+      const sum = await api.get("/investments/summary");
+      const rows: any[] = Array.isArray(sum.data?.assets) ? sum.data.assets : [];
+      const map: Record<number, Holding> = {};
+      for (const r of rows) {
+        map[Number(r.id)] = {
+          value: Number(r.currentValue ?? 0),
+          quantity: Number(r.quantity ?? 0),
+          currency: r.currency ?? null,
+          lastValuationDate: r.lastValuationDate ?? null,
+        };
+      }
+      setHoldings(map);
+    } catch (e) {
+      console.error("InvestmentOperationScreen: no se pudo cargar el valor de las inversiones:", e);
+    }
     return active;
   }, []);
 
@@ -458,6 +476,28 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
     }
   }, [assets.length, fromAsset, selectedAsset, selectedWallet, wallets]);
 
+  // ── valor y participaciones (traspaso) ───────────────────────────────────
+  const holdingLine = (a: InvestmentAssetLite | null) => {
+    const h = a ? holdings[a.id] : undefined;
+    if (!a || !h) return "";
+    const parts: string[] = [];
+    parts.push(h.value > 0 ? `Valor: ${formatMoney(h.value, h.currency || "EUR")}` : "Sin valoración");
+    const d = shortDate(h.lastValuationDate);
+    if (d && h.value > 0) parts.push(`a ${d}`);
+    parts.push(`${formatPlainDecimal(h.quantity, 8) || "0"} participaciones`);
+    return parts.join(" · ");
+  };
+
+  // "Transferir todo": importe = valor de la última valoración, participaciones = todas las del origen.
+  const canTransferAll = !!fromAsset && !!transferAllFields(holdings[fromAsset.id]);
+  const onTransferAll = () => {
+    const f = fromAsset ? transferAllFields(holdings[fromAsset.id]) : null;
+    if (!f) return;
+    closeCalc();
+    if (f.amount) setAmount(f.amount);
+    if (f.quantity) setQuantityOut(f.quantity);
+  };
+
   // ── wallet label ──────────────────────────────────────────────────────────
   const walletLabel = mode === "buy" ? "Cartera origen" : "Cartera destino";
 
@@ -629,12 +669,36 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
                       key={a.id}
                       icon={<AssetIcon asset={a} color={fromAsset?.id === a.id ? colors.primary : "#64748B"} />}
                       label={assetLabel(a)}
-                      subLabel={assetTypeLabel(a.type)}
+                      subLabel={holdings[a.id]?.value > 0 ? `${assetTypeLabel(a.type)} · ${formatMoney(holdings[a.id].value, holdings[a.id].currency || "EUR")}` : assetTypeLabel(a.type)}
                       selected={fromAsset?.id === a.id}
                       onPress={() => { setFromAsset(a); if (toAsset?.id === a.id) setToAsset(null); }}
                     />
                   ))}
                 </ScrollView>
+
+                {!!fromAsset && (
+                  <View style={{ marginTop: -6, marginBottom: 14 }}>
+                    {!!holdingLine(fromAsset) && (
+                      <Text style={{ fontSize: 12, fontWeight: "600", color: "#64748B", marginBottom: 6 }}>{holdingLine(fromAsset)}</Text>
+                    )}
+                    <TouchableOpacity
+                      onPress={onTransferAll}
+                      disabled={!canTransferAll}
+                      activeOpacity={0.8}
+                      style={{
+                        alignSelf: "flex-start",
+                        paddingVertical: 7,
+                        paddingHorizontal: 14,
+                        borderRadius: 999,
+                        borderWidth: 1,
+                        borderColor: canTransferAll ? "#2563EB" : "#E2E8F0",
+                        backgroundColor: canTransferAll ? "#EEF2FF" : "#F8FAFC",
+                      }}
+                    >
+                      <Text style={{ fontSize: 13, fontWeight: "700", color: canTransferAll ? "#2563EB" : "#94A3B8" }}>Transferir todo</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
 
                 <RequiredLabel text="Activo compra" />
                 <ScrollView
@@ -648,7 +712,7 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
                       key={a.id}
                       icon={<AssetIcon asset={a} color={toAsset?.id === a.id ? colors.primary : "#64748B"} />}
                       label={assetLabel(a)}
-                      subLabel={assetTypeLabel(a.type)}
+                      subLabel={holdings[a.id]?.value > 0 ? `${assetTypeLabel(a.type)} · ${formatMoney(holdings[a.id].value, holdings[a.id].currency || "EUR")}` : assetTypeLabel(a.type)}
                       selected={toAsset?.id === a.id}
                       disabled={fromAsset?.id === a.id}
                       onPress={() => { if (fromAsset?.id !== a.id) setToAsset(a); }}
@@ -677,6 +741,12 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
                   ))}
                 </ScrollView>
               </>
+            )}
+
+            {mode === "swap" && !!toAsset && !!holdingLine(toAsset) && (
+              <Text style={{ marginTop: -6, marginBottom: 14, fontSize: 12, fontWeight: "600", color: "#64748B" }}>
+                Destino · {holdingLine(toAsset)}
+              </Text>
             )}
 
             {/* IMPORTE QUE ENTRA (monedas distintas) */}
