@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
+import { FormToggle } from "./creation";
 import api from "../api/api";
 import { colors } from "../theme/theme";
 import { textStyles, typography } from "../theme/typography";
@@ -54,6 +55,7 @@ interface AssetFromApi {
   riskType?: RiskOrNull;
   currency: string;
   initialInvested: number;
+  initialIsExternal?: boolean;
   active: boolean;
   archived: boolean;
 }
@@ -230,6 +232,7 @@ export default function DesktopInvestmentFormModal({ visible, onClose, assetId, 
   const [riskType, setRiskType] = useState<RiskOrNull>(null);
   const [currency, setCurrency] = useState("EUR");
   const [initialInvestedText, setInitialInvestedText] = useState<string>("");
+  const [initialIsExternal, setInitialIsExternal] = useState(false);
 
   const title = useMemo(() => (isEdit ? "Editar inversión" : "Nueva inversión"), [isEdit]);
   const initialInvestedNumber = useMemo(() => parseAmount(initialInvestedText), [initialInvestedText]);
@@ -260,6 +263,7 @@ export default function DesktopInvestmentFormModal({ visible, onClose, assetId, 
     setRiskType(null);
     setCurrency("EUR");
     setInitialInvestedText("");
+    setInitialIsExternal(false);
   }, []);
 
   const loadAsset = useCallback(async () => {
@@ -279,6 +283,7 @@ export default function DesktopInvestmentFormModal({ visible, onClose, assetId, 
       setRiskType((a.riskType ?? null) as RiskOrNull);
       setCurrency((a.currency ?? "EUR").toUpperCase());
       setIsArchived(!!a.archived);
+      setInitialIsExternal(a.initialIsExternal === true);
       setInitialInvestedText(typeof a.initialInvested === "number" ? String(a.initialInvested) : "0");
     } catch (e) {
       console.error("❌ Error loading asset (modal):", e);
@@ -320,6 +325,7 @@ export default function DesktopInvestmentFormModal({ visible, onClose, assetId, 
       riskType: riskType ?? null,
       currency: currency.trim() ? currency.trim().toUpperCase() : "EUR",
       ...(parsed !== null ? { initialInvested: parsed } : {}),
+      initialIsExternal,
     };
 
     if (!payload.name) return;
@@ -344,7 +350,7 @@ export default function DesktopInvestmentFormModal({ visible, onClose, assetId, 
     } finally {
       setSaving(false);
     }
-  }, [assetId, currency, description, initialInvestedText, isEdit, name, onClose, onSaved, riskType, type]);
+  }, [assetId, currency, description, initialInvestedText, initialIsExternal, isEdit, name, onClose, onSaved, riskType, type]);
 
   const onDelete = useCallback(async () => {
     if (!assetId) return;
@@ -732,6 +738,12 @@ export default function DesktopInvestmentFormModal({ visible, onClose, assetId, 
                       style={{ fontSize: fs(13), fontWeight: "900", color: "#0F172A" }}
                     />
                   </Field>
+                  <FormToggle
+                    label="Lo aportó otra persona o tu empresa"
+                    description="Aportación externa: cuenta para la rentabilidad, pero no como dinero tuyo."
+                    value={initialIsExternal}
+                    onValueChange={setInitialIsExternal}
+                  />
                 </View>
 
                 {/* Sidebar resumen */}

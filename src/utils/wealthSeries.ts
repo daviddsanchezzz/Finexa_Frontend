@@ -108,6 +108,17 @@ export function mapInvestmentSnapshotRows(rows: any[]): InvestmentSnapshotMap {
   return map;
 }
 
+// Aportaciones externas a inversiones por mes (p. ej. de la empresa): suben el saldo, pero no son ahorro ni resultado.
+export function mapExternalContributionRows(rows: any[]): InvestmentSnapshotMap {
+  const map: InvestmentSnapshotMap = {};
+  (rows || []).forEach((s: any) => {
+    if (!s.externalContributions) return;
+    const d = new Date(s.monthStart);
+    map[`${d.getUTCFullYear()}-${d.getUTCMonth()}`] = Number(s.externalContributions);
+  });
+  return map;
+}
+
 // Saldo final mes a mes, propagado desde initialBalance, con overrides manuales
 // y profit de inversión donde exista snapshot. Un mes "no terminado" (el actual,
 // salvo override manual) no suma ni cierra saldo — se refleja como finalAmount: 0.
@@ -115,11 +126,12 @@ export function computeWealthSeries(params: {
   transactions: WealthTransaction[];
   manualData: ManualMonthMap;
   snapshots: InvestmentSnapshotMap;
+  externalContributions?: InvestmentSnapshotMap;
   initialBalance?: number;
   currentYear: number;
   currentMonth: number; // 0-11
 }): { monthsByYear: Record<number, MonthSummary[]>; globalSummaryList: YearSummary[]; wealthSeries: WealthPoint[] } {
-  const { transactions, manualData, snapshots, initialBalance = 0, currentYear, currentMonth } = params;
+  const { transactions, manualData, snapshots, externalContributions = {}, initialBalance = 0, currentYear, currentMonth } = params;
 
   const perYearMonth: Record<number, { income: number[]; expense: number[] }> = {};
 
@@ -190,7 +202,7 @@ export function computeWealthSeries(params: {
         if (override?.finalBalance !== undefined && override?.finalBalance !== null) {
           globalRunningBalance = override.finalBalance;
         } else {
-          globalRunningBalance = globalRunningBalance + saving + (investmentProfit ?? 0);
+          globalRunningBalance = globalRunningBalance + saving + (investmentProfit ?? 0) + (externalContributions[`${y}-${m}`] ?? 0);
         }
 
         finalAmount = globalRunningBalance;

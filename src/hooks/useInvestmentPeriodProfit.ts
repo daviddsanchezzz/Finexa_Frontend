@@ -6,6 +6,8 @@ import { getInvestmentsDataVersion, subscribeInvestmentsInvalidation } from "../
 interface SnapshotRow {
   monthStart: string;
   profit: number | null;
+  // Aportaciones externas del mes (p. ej. de la empresa): suben el patrimonio sin ser ahorro ni resultado.
+  externalContributions?: number | null;
 }
 
 interface InvestmentAsset {
@@ -55,7 +57,7 @@ export function useInvestmentPeriodProfit(fromISO: string, toISO: string) {
   const isLoading = closedQuery.isLoading || currentQuery.isLoading || assetsQuery.isLoading;
   const hasAssets = (assetsQuery.data?.length ?? 0) > 0;
 
-  const profit = useMemo(() => {
+  const { profit, externalContributions } = useMemo(() => {
     const closed = closedQuery.data ?? [];
     const current = currentQuery.data;
     const alreadyClosed = current && closed.some((s) => s.monthStart === current.monthStart);
@@ -63,12 +65,15 @@ export function useInvestmentPeriodProfit(fromISO: string, toISO: string) {
 
     const from = new Date(fromISO).getTime();
     const to = new Date(toISO).getTime();
-    return rows.reduce((sum, s) => {
-      if (s.profit == null) return sum;
+    const inRange = rows.filter((s) => {
       const t = new Date(s.monthStart).getTime();
-      return t >= from && t <= to ? sum + Number(s.profit) : sum;
-    }, 0);
+      return t >= from && t <= to;
+    });
+    return {
+      profit: inRange.reduce((sum, s) => sum + Number(s.profit ?? 0), 0),
+      externalContributions: inRange.reduce((sum, s) => sum + Number(s.externalContributions ?? 0), 0),
+    };
   }, [closedQuery.data, currentQuery.data, fromISO, toISO]);
 
-  return { profit, hasAssets, isLoading, isError: closedQuery.isError || assetsQuery.isError };
+  return { profit, externalContributions, hasAssets, isLoading, isError: closedQuery.isError || assetsQuery.isError };
 }

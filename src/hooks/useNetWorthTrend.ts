@@ -6,6 +6,7 @@ import {
   filterTransactionsForStats,
   mapManualMonthRows,
   mapInvestmentSnapshotRows,
+  mapExternalContributionRows,
   MONTH_NAMES_ES,
   type WealthPoint,
   type MonthSummary,
@@ -126,6 +127,7 @@ export function useNetWorthTrend(filterType: NetWorthFilterType = "month"): NetW
       transactions: incomeExpense,
       manualData,
       snapshots: mapInvestmentSnapshotRows(seriesQuery.data.snapshots),
+      externalContributions: mapExternalContributionRows(seriesQuery.data.snapshots),
       currentYear,
       currentMonth,
     });
