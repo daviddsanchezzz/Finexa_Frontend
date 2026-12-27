@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import BottomNav from "../components/BottomTab";
 import { BottomTabLayoutContext } from './BottomTabLayoutContext';
+import { takeBankLink } from "../utils/bankLink";
 import { readQuickAddFromSession, clearQuickAddFromSession, fetchCategorySuggestion } from "../utils/quickAdd";
 
 const Tab = createBottomTabNavigator();
@@ -36,6 +37,13 @@ export default function MainTabs({ navigation }: any) {
       cancelled = true;
       clearTimeout(id);
     };
+  }, [navigation]);
+  useEffect(() => {
+    // Como el pago rápido: el navegador necesita un instante para estar listo.
+    const id = setTimeout(() => {
+      if (takeBankLink()) navigation.navigate("Banks");
+    }, 300);
+    return () => clearTimeout(id);
   }, [navigation]);
   return (
     <BottomTabLayoutContext.Provider value={bottomTabHeight}>

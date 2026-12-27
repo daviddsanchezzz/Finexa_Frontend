@@ -60,6 +60,7 @@ function AppContent() {
     responseListener.current = Notifications.addNotificationResponseReceivedListener(
       (response) => {
         const data = response.notification.request.content.data as Record<string, any> | undefined;
+        if (data?.type === "bank_missing" || data?.type === "bank_expiring") navigate("Banks");
         if (data?.type === "quick_transaction") {
           navigate("MainTabs", {
             screen: "Add",

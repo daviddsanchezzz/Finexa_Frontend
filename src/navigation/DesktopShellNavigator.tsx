@@ -26,6 +26,8 @@ import {
 } from "../context/CreateTxModalContext";
 import { readQuickAddFromSession, clearQuickAddFromSession, fetchCategorySuggestion } from "../utils/quickAdd";
 
+import { takeBankLink } from "../utils/bankLink";
+import BanksScreen from "../screens/Mobile/finances/banks/BanksScreen";
 import DesktopSidebar from "../components/DesktopSidebar";
 import TripDetailDesktopScreen from "../screens/Desktop/travel/TripDetailDesktopScreen";
 
@@ -46,6 +48,7 @@ type DesktopRouteKey =
   | "investments"
   | "Projects"
   | "reports"
+  | "banks"
   | "settings";
 
 export type DesktopStackParamList = {
@@ -66,6 +69,7 @@ export type DesktopStackParamList = {
   ProjectDetail: { projectId: number; openTxSelector?: boolean };
   ProjectManualEntryForm: { projectId: number; partners?: ProjectPartner[]; editEntry?: ProjectManualEntry };
   reports: undefined;
+  banks: undefined;
   settings: undefined;
   TripDetailDesktop: { tripId: number }; // ✅ AÑADIR
   DesktopInvestmentDetail: { assetId: number };
@@ -146,6 +150,13 @@ function DesktopShellLayout({
     [navigation]
   );
 
+  useEffect(() => {
+    const id = setTimeout(() => {
+      if (takeBankLink()) go("banks");
+    }, 300);
+    return () => clearTimeout(id);
+  }, [go]);
+
   const handleLogout = useCallback(async () => {
     try {
       await logout();
@@ -207,6 +218,11 @@ const DesktopProjectDetailScreen = (props: any) => {
   return <ProjectDetailScreen {...props} onEditTransaction={openEditTx} />;
 };
 
+const DesktopBanksScreen = () => {
+  const { openCreateTx } = useCreateTxModal();
+  return <BanksScreen isDesktop onAdd={openCreateTx} />;
+};
+
 const DesktopGoalsScreen = (props: any) => <GoalsScreen {...props} isDesktop />;
 
 export default function DesktopShellNavigator() {
@@ -231,6 +247,7 @@ export default function DesktopShellNavigator() {
       <Stack.Screen name="ProjectDetail" component={withDesktopShell(DesktopProjectDetailScreen)} />
       <Stack.Screen name="ProjectManualEntryForm" component={withDesktopShell(ProjectManualEntryFormScreen)} />
       <Stack.Screen name="reports" component={withDesktopShell(EmptyScreen)} />
+      <Stack.Screen name="banks" component={withDesktopShell(DesktopBanksScreen)} />
       <Stack.Screen name="settings" component={withDesktopShell(EmptyScreen)} />
     </Stack.Navigator>
   );

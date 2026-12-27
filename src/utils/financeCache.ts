@@ -1,6 +1,6 @@
 import { queryClient } from '../lib/queryClient';
 
-const MONEY_QUERIES = ['transactions', 'budgets', 'debts', 'debt', 'projects', 'project', 'trips', 'tripsSummary', 'goals', 'investments', 'netWorthWallets', 'netWorthCurrent', 'netWorthTrendSeries', 'financialHealth'];
+const MONEY_QUERIES = ['transactions', 'budgets', 'debts', 'debt', 'projects', 'project', 'trips', 'tripsSummary', 'goals', 'investments', 'netWorthWallets', 'netWorthCurrent', 'netWorthTrendSeries', 'financialHealth', 'banks'];
 
 export function financeMutationQueryKeys(method?: string, url?: string): string[] {
   if (!['post', 'put', 'patch', 'delete'].includes((method ?? '').toLowerCase())) return [];
@@ -8,13 +8,14 @@ export function financeMutationQueryKeys(method?: string, url?: string): string[
   const module = path.split('/').filter(Boolean)[0];
   switch (module) {
     case 'transactions': return MONEY_QUERIES;
-    case 'wallets': return ['netWorthWallets', 'netWorthCurrent', 'netWorthTrendSeries', 'financialHealth', 'goals', 'investments', 'wallets'];
+    case 'wallets': return ['banks', 'netWorthWallets', 'netWorthCurrent', 'netWorthTrendSeries', 'financialHealth', 'goals', 'investments', 'wallets'];
     case 'investments': return ['investments', 'goals', 'transactions', 'budgets', 'netWorthWallets', 'netWorthCurrent', 'netWorthTrendSeries', 'financialHealth'];
     case 'debts': return ['debts', 'debt', 'transactions', 'budgets', 'goals', 'netWorthWallets', 'netWorthCurrent', 'netWorthTrendSeries', 'financialHealth'];
     case 'projects': return ['projects', 'project', 'transactions', 'budgets', 'goals', 'netWorthWallets', 'netWorthCurrent', 'netWorthTrendSeries', 'financialHealth'];
     case 'trips': return ['trips', 'trip', 'tripsSummary', 'tripsContinentsStats', 'transactions', 'budgets', 'goals', 'netWorthWallets', 'netWorthCurrent', 'netWorthTrendSeries', 'financialHealth'];
     case 'budgets': return ['budgets'];
     case 'goals': return ['goals', 'financialHealth'];
+    case 'bank': return ['banks'];
     default: return [];
   }
 }

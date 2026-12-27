@@ -16,6 +16,7 @@ export type RootStackParamList = {
   Wallets: undefined;
   CategoryTransactions: undefined;
   ReconcileAccounts: undefined;
+  Banks: undefined;
   Transfers: undefined;
   EditMonth: undefined;
   BudgetCreate: undefined;
@@ -138,6 +139,13 @@ export default function MobileNavigator() {
             name="CategoryTransactions"
             getComponent={() =>
               require("../screens/Mobile/stats/CategoryTransactionsCreen").default
+            }
+          />
+
+          <Stack.Screen
+            name="Banks"
+            getComponent={() =>
+              require("../screens/Mobile/finances/banks/BanksScreen").default
             }
           />
 

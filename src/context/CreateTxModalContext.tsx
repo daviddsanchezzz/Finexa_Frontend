@@ -6,6 +6,8 @@ import React, { createContext, useContext } from "react";
  */
 export type CreateTxPrefill = {
   walletId?: number;
+  fromWalletId?: number;
+  toWalletId?: number;
   type?: "expense" | "income" | "transfer";
   date?: string; // ISO
   assetId?: number;

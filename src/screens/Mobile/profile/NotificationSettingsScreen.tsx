@@ -13,6 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { useTheme } from "../../../context/ThemeContext";
+import { useBankStatus } from "../../../hooks/useBanks";
 import AppHeader from "../../../components/AppHeader";
 import {
   getNotificationPermissionStatus,
@@ -27,6 +28,7 @@ type PermissionState = "granted" | "denied" | "undetermined";
 
 export default function NotificationSettingsScreen(_: any) {
   const { colors, isDark } = useTheme();
+  const banksOn = Boolean(useBankStatus().data?.enabled);
   const [permissionStatus, setPermissionStatus] = useState<PermissionState>("undetermined");
   const [isRegistered, setIsRegistered] = useState(false);
   const [registering, setRegistering] = useState(false);
@@ -288,8 +290,21 @@ export default function NotificationSettingsScreen(_: any) {
                 value={preferences.budgetThresholdAlerts}
                 saving={savingKey === "budgetThresholdAlerts"}
                 onToggle={(v) => handleToggle("budgetThresholdAlerts", v)}
-                isLast
+                isLast={!banksOn}
               />
+              {banksOn && (
+                <NotificationRow
+                  icon="business-outline"
+                  iconBg="#DBEAFE"
+                  iconColor="#1D4ED8"
+                  title="Movimientos que faltan"
+                  description="Aviso cuando el banco tiene algo que no está en Finexa"
+                  value={preferences.bankAlerts ?? true}
+                  saving={savingKey === "bankAlerts"}
+                  onToggle={(v) => handleToggle("bankAlerts", v)}
+                  isLast
+                />
+              )}
             </>
           )}
         </View>
