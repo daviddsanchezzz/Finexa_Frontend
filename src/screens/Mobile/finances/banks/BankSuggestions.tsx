@@ -3,7 +3,7 @@ import React from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../../../context/ThemeContext";
-import { alreadyGroups, alreadyText, bankDay, bankMoney, BankCategory, BankProposal, byDay } from "../../../../utils/bankFormat";
+import { alreadyGroups, alreadyText, bankDay, bankMoney, bankTime, BankCategory, BankProposal, byDay } from "../../../../utils/bankFormat";
 
 export function BankBtn({ label, onPress, main = false, danger = false, wide = false, disabled = false, loading = false }: { label: string; onPress: () => void; main?: boolean; danger?: boolean; wide?: boolean; disabled?: boolean; loading?: boolean }) {
   const { colors, isDark } = useTheme();
@@ -48,7 +48,7 @@ export default function BankSuggestions({ list, categories, wallets, gaps, keep,
     const category = categories.find((x) => x.id === p.categoryId && x.type === p.type);
     const name = p.type === "transfer" ? "Traspaso" : p.title || p.bank;
     const goes = keep !== null && !keep.has(p.id);
-    const text = note ?? (p.type === "transfer" ? `De ${wallet(p.fromWalletId)} a ${wallet(p.toWalletId)}` : `${category?.name ?? "Sin categoría"}${several ? `, ${wallet(p.walletId)}` : ""}`);
+    const text = note ?? (p.type === "transfer" ? `De ${wallet(p.fromWalletId)} a ${wallet(p.toWalletId)}` : `${category?.name ?? "Sin categoría"}${several ? `, ${wallet(p.walletId)}` : ""}${p.at ? `, ${bankTime(p.at)}` : ""}`);
     return (
       <View key={p.id} style={{ borderTopWidth: first ? 0 : 1, borderTopColor: colors.border, flexDirection: "row", alignItems: "center" }}>
         <Pressable accessibilityRole={keep ? "checkbox" : "button"} aria-checked={keep ? goes : undefined} accessibilityLabel={`${name}, ${bankMoney(p.amount, p.currency)}, ${text}`}
@@ -100,7 +100,7 @@ export default function BankSuggestions({ list, categories, wallets, gaps, keep,
           <View style={{ gap: 8 }}>
             {groups.map((g) => (
               <View key={g[0].id} style={box}>
-                {g.map((p, i) => row(p, i === 0, bankDay(p.date), i === 0 ? () => onDismiss(g) : undefined))}
+                {g.map((p, i) => row(p, i === 0, `${bankDay(p.date)}${p.at ? `, ${bankTime(p.at)}` : ""}`, i === 0 ? () => onDismiss(g) : undefined))}
                 <View style={{ paddingHorizontal: 14, paddingVertical: 9, backgroundColor: colors.card, flexDirection: "row", gap: 8 }}>
                   <Ionicons name="return-down-forward" size={15} color={muted} style={{ marginTop: 1 }} />
                   <Text style={{ flex: 1, fontSize: 13, lineHeight: 18, color: colors.text }}>{alreadyText(g[0].already!, g[0].currency, categories, wallets)}</Text>

@@ -2,6 +2,8 @@
 export type BankProposal = {
   id: number; also: number | null; type: "expense" | "income" | "transfer";
   amount: number; currency: string; date: string; title: string; text: string; bank: string;
+  /** Fecha y hora exactas, cuando se pueden saber. */
+  at?: string | null;
   walletId: number | null; fromWalletId: number | null; toWalletId: number | null;
   categoryId: number | null; subcategoryId: number | null;
   /** Pista de que ya está apuntado de otra forma. `with`: otros movimientos del banco que van con este. */
@@ -21,11 +23,12 @@ export function bankDay(day: string, today = new Date()): string {
   if (gap === 1) return "Ayer";
   return date.toLocaleDateString("es-ES", { day: "numeric", month: "short", ...(date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) });
 }
+export const bankTime = (at?: string | null): string => (at ? new Date(at).toLocaleTimeString("es-ES", { hour: "numeric", minute: "2-digit" }) : "");
 /** Lo que se lleva al formulario normal de movimientos. Guardar lo sigue haciendo la persona. */
 export function proposalPrefill(p: BankProposal) {
   return {
     type: p.type, amount: p.amount, currency: p.currency, description: p.type === "transfer" ? "" : p.title,
-    date: new Date(`${p.date}T12:00:00`).toISOString(),
+    date: p.at ?? new Date(`${p.date}T12:00:00`).toISOString(),
     walletId: p.walletId ?? undefined, fromWalletId: p.fromWalletId ?? undefined, toWalletId: p.toWalletId ?? undefined,
     categoryId: p.categoryId ?? undefined, subcategoryId: p.subcategoryId ?? undefined,
   };

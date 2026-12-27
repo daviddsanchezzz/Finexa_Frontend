@@ -8,6 +8,7 @@ describe("bancos", () => {
     const f = proposalPrefill(p);
     expect(f).toMatchObject({ type: "expense", amount: 23.4, walletId: 1, categoryId: 7, description: "Super Muestra", fromWalletId: undefined });
     expect(new Date(f.date).getDate()).toBe(10);
+    expect(proposalPrefill({ ...p, at: "2026-03-10T00:10:07.000Z" }).date).toBe("2026-03-10T00:10:07.000Z");
   });
   it("dice la fecha en claro", () => {
     expect(bankDay("2026-03-10", new Date(2026, 2, 11, 1))).toBe("Ayer");
