@@ -16,6 +16,7 @@ export type InvestmentOperationRecord = {
   description?: string | null;
   wallet?: { name?: string | null } | null;
   swapGroupId?: string | number | null;
+  isExternal?: boolean;
   createdAt?: string | null;
   transaction?: {
     description?: string | null;
@@ -40,7 +41,8 @@ interface Props {
   onEdit?: (operation: InvestmentOperationRecord) => void;
 }
 
-export function investmentOperationLabel(type: string) {
+export function investmentOperationLabel(type: string, isExternal?: boolean) {
+  if (isExternal) return "Aportación externa";
   switch (type) {
     case "buy": return "Compra";
     case "sell": return "Venta";
@@ -77,7 +79,7 @@ export default function InvestmentOperationDetailsModal({ operation, asset, fall
   const dateText = Number.isNaN(operationDate.getTime())
     ? "—"
     : operationDate.toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" });
-  const platform =
+  const platform = operation.isExternal ? "Externa (no sale de tus cuentas)" :
     operation.wallet?.name ||
     operation.transaction?.wallet?.name ||
     operation.transaction?.fromWallet?.name ||
@@ -105,7 +107,7 @@ export default function InvestmentOperationDetailsModal({ operation, asset, fall
             <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 14 }}>
               <View style={{ flex: 1, paddingRight: 12 }}>
                 <Text style={{ fontSize: 18, fontWeight: "900", color: "#0F172A" }} numberOfLines={1}>{assetName}</Text>
-                <Text style={{ fontSize: 12, fontWeight: "700", color: colors.primary, marginTop: 3 }}>{investmentOperationLabel(operation.type)}</Text>
+                <Text style={{ fontSize: 12, fontWeight: "700", color: colors.primary, marginTop: 3 }}>{investmentOperationLabel(operation.type, operation.isExternal)}</Text>
               </View>
               <TouchableOpacity onPress={onClose} style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: "#F1F5F9", alignItems: "center", justifyContent: "center" }}>
                 <Ionicons name="close" size={15} color="#64748B" />

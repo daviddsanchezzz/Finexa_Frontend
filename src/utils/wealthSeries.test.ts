@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeWealthSeries, WealthTransaction } from './wealthSeries';
+import { computeWealthSeries, mapExternalContributionRows, WealthTransaction } from './wealthSeries';
 
 // El histórico de patrimonio (Home / NetWorthScreen > Evolución) suma
 // income/expense mes a mes. Antes de este fix sumaba tx.amount en crudo,
@@ -49,5 +49,23 @@ describe('computeWealthSeries — usa baseAmount cuando existe', () => {
     const june = monthsByYear[2026][5];
     expect(june.income).toBe(1000);
     expect(june.expense).toBe(46.5);
+  });
+});
+
+describe('computeWealthSeries — aportaciones externas', () => {
+  it('suben el saldo del mes sin contar como ahorro ni como resultado de inversión', () => {
+    const { monthsByYear } = computeWealthSeries({
+      transactions: [],
+      manualData: {},
+      snapshots: { '2026-5': 50 },
+      externalContributions: mapExternalContributionRows([
+        { monthStart: '2026-06-01T00:00:00.000Z', externalContributions: 1000 },
+        { monthStart: '2026-07-01T00:00:00.000Z' },
+      ]),
+      currentYear: 2026,
+      currentMonth: 8,
+    });
+    expect(monthsByYear[2026][5]).toMatchObject({ saving: 0, investment: 50, finalAmount: 1050 });
+    expect(monthsByYear[2026][6].finalAmount).toBe(1050);
   });
 });

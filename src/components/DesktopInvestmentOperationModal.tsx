@@ -16,6 +16,7 @@ import api from "../api/api";
 import { colors } from "../theme/theme";
 import { formatEuro } from "../utils/currency";
 import { currencySymbol, formatImpliedRate, formatPlainDecimal, resolveSwapAmountIn, shortDate, swapNeedsSeparateAmounts, transferAllFields, type Holding } from "../utils/swapCurrency";
+import { FormToggle } from "./creation";
 import { isLogoUrl } from "../constants/bankPresets";
 
 type OperationType = "buy" | "sell" | "transfer_in" | "transfer_out" | "swap";
@@ -222,6 +223,9 @@ export default function DesktopInvestmentOperationModal({
   const [amountOut, setAmountOut] = useState("");
   const [amountIn, setAmountIn] = useState("");
   const [description, setDescription] = useState("");
+  // Aportación externa: el dinero lo pone un tercero (p. ej. la empresa) y no sale de ninguna cuenta.
+  const [external, setExternal] = useState(false);
+  const isExternalBuy = opType === "buy" && external;
 
   // Valor de la última valoración, participaciones y fecha de cada inversión (de /investments/summary).
   const [holdings, setHoldings] = useState<Record<number, Holding>>({});
@@ -329,6 +333,7 @@ export default function DesktopInvestmentOperationModal({
 
   const resetForm = useCallback(() => {
     setOpType("buy");
+    setExternal(false);
     setSelectedWallet(null);
 
     const def = defaultAssetId ? assets.find((a) => a.id === defaultAssetId) || null : null;
@@ -391,7 +396,7 @@ export default function DesktopInvestmentOperationModal({
     }
 
     if (!selectedAsset) return false;
-    if (!selectedWallet) return false;
+    if (!isExternalBuy && !selectedWallet) return false;
 
     const amtN = moneyToNumber(amount);
     if (!amount || !Number.isFinite(amtN) || amtN <= 0) return false;
@@ -409,6 +414,8 @@ export default function DesktopInvestmentOperationModal({
     amountIn,
     selectedAsset,
     selectedWallet,
+    isExternalBuy,
+    swapSeparate,
     amount,
   ]);
 
@@ -460,7 +467,9 @@ export default function DesktopInvestmentOperationModal({
       };
 
       if (opType === "buy") {
-        await api.post(`/investments/${selectedAsset!.id}/buy`, { ...baseBody, fromWalletId: selectedWallet!.id });
+        await api.post(`/investments/${selectedAsset!.id}/buy`, isExternalBuy
+          ? { ...baseBody, isExternal: true }
+          : { ...baseBody, fromWalletId: selectedWallet!.id });
       } else if (opType === "transfer_in") {
         await api.post(`/investments/${selectedAsset!.id}/deposit`, { ...baseBody, fromWalletId: selectedWallet!.id });
       } else if (opType === "sell") {
@@ -489,6 +498,8 @@ export default function DesktopInvestmentOperationModal({
     toAsset,
     selectedAsset,
     selectedWallet,
+    isExternalBuy,
+    swapSeparate,
     onSaved,
     onClose,
   ]);
@@ -803,8 +814,19 @@ export default function DesktopInvestmentOperationModal({
                 </View>
               </View>
 
-              {/* Wallet (solo si NO swap) */}
-              {opType !== "swap" ? (
+              {opType === "buy" ? (
+                <Section title="Origen del dinero">
+                  <FormToggle
+                    label="Aportación externa"
+                    description="La paga otra persona o tu empresa: cuenta como aportado, pero no sale de tus cuentas."
+                    value={external}
+                    onValueChange={setExternal}
+                  />
+                </Section>
+              ) : null}
+
+              {/* Wallet (ni swap ni aportación externa) */}
+              {opType !== "swap" && !isExternalBuy ? (
                 <Section
                   title={walletLabel}
                   right={
@@ -990,7 +1012,8 @@ export default function DesktopInvestmentOperationModal({
                   <Section title="Nota (opcional)">
                     <View style={{ borderRadius: 14, borderWidth: 1, borderColor: "#E5E7EB", backgroundColor: "white", padding: 10 }}>
                       <TextInput
-                        value={description}
+                        editable={!isExternalBuy}
+                        value={isExternalBuy ? "" : description}
                         onChangeText={setDescription}
                         placeholder="Ej: ajuste por comisiones / rebalanceo"
                         placeholderTextColor="#94A3B8"

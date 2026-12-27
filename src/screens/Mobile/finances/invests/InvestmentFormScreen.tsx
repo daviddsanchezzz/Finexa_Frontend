@@ -24,6 +24,7 @@ import {
   FormSection,
   FormSegmentedControl,
   FormTextField,
+  FormToggle,
 } from "../../../../components/creation";
 
 type InvestmentAssetType = "crypto" | "etf" | "stock" | "fund" | "custom";
@@ -61,6 +62,7 @@ interface AssetFromApi {
   riskType?: RiskOrNull;
   currency: string;
   initialInvested: number;
+  initialIsExternal?: boolean;
   active: boolean;
   archived: boolean;
 }
@@ -108,6 +110,7 @@ export default function InvestmentFormScreen({ navigation, route }: any) {
   const [currency, setCurrency] = useState("EUR");
 
   const [initialInvestedText, setInitialInvestedText] = useState<string>("");
+  const [initialIsExternal, setInitialIsExternal] = useState(false);
 
   const initialInvestedNumber = useMemo(
     () => parseAmount(initialInvestedText),
@@ -164,6 +167,7 @@ export default function InvestmentFormScreen({ navigation, route }: any) {
       setCurrency((a.currency ?? "EUR").toUpperCase());
       setIsArchived(!!a.archived);
 
+      setInitialIsExternal(a.initialIsExternal === true);
       setInitialInvestedText(
         typeof a.initialInvested === "number" ? numToInputStr(a.initialInvested, 2) : "0"
       );
@@ -225,6 +229,7 @@ export default function InvestmentFormScreen({ navigation, route }: any) {
       riskType: riskType ?? null, // ✅ importante (solo 2 valores o null)
       currency: currency.trim() ? currency.trim().toUpperCase() : "EUR",
       ...(parsed !== null ? { initialInvested: parsed } : {}),
+      initialIsExternal,
     };
 
     if (!payload.name) {
@@ -507,6 +512,12 @@ export default function InvestmentFormScreen({ navigation, route }: any) {
                     hint="Las nuevas aportaciones se registrarán después como operaciones."
                     returnKeyType="done"
                   />
+                  <FormToggle
+                    label="Lo aportó otra persona o tu empresa"
+                    description="Aportación externa: cuenta para la rentabilidad, pero no como dinero tuyo."
+                    value={initialIsExternal}
+                    onValueChange={setInitialIsExternal}
+                  />
                 </FormSection>
               </View>
             ),
@@ -630,6 +641,12 @@ export default function InvestmentFormScreen({ navigation, route }: any) {
               error={initialInvestedText.trim() && initialInvestedNumber === null ? "Introduce un importe válido." : initialInvestedNumber !== null && initialInvestedNumber < 0 ? "El importe aportado no puede ser negativo." : null}
               hint="Las nuevas aportaciones se registran como operaciones."
               returnKeyType="done"
+            />
+            <FormToggle
+              label="Lo aportó otra persona o tu empresa"
+              description="Aportación externa: cuenta para la rentabilidad, pero no como dinero tuyo."
+              value={initialIsExternal}
+              onValueChange={setInitialIsExternal}
             />
           </FormSection>
 

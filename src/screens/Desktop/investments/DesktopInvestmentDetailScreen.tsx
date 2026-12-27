@@ -49,6 +49,8 @@ interface SeriesPoint {
 interface SummaryAssetRow {
   id: number;
   invested: number;
+  // Parte de lo aportado que puso un tercero (p. ej. la empresa).
+  externalContributed?: number;
   currentValue: number;
   pnl: number;
   lastValuationDate: string | null;
@@ -341,6 +343,7 @@ type InvestmentOperationFromApi = {
   fee?: number | null;
   transactionId?: number | null;
   swapGroupId?: string | null;
+  isExternal?: boolean;
   createdAt?: string | null;
   updatedAt?: string | null;
   active?: boolean;
@@ -794,7 +797,7 @@ export default function DesktopInvestmentDetailScreen({ navigation }: any) {
       return {
         id: `op-${op.id}`,
         left: formatShortDate(iso),
-        middle: { label: opLabel(op.type), tone: opTone(op.type), icon },
+        middle: { label: op.isExternal ? "Aportación externa" : opLabel(op.type), tone: opTone(op.type), icon },
         right: formatMoney(amount, currency),
         rightTone: opTone(op.type),
       };
@@ -865,7 +868,7 @@ export default function DesktopInvestmentDetailScreen({ navigation }: any) {
           <KpiCard
             title="INVERTIDO"
             value={loading ? "—" : formatMoney(stats.invested, currency)}
-            subtitle={<Text style={[textStyles.caption, { fontSize: fs(12), color: "#94A3B8" }]} numberOfLines={1}>Capital aportado</Text>}
+            subtitle={<Text style={[textStyles.caption, { fontSize: fs(12), color: "#94A3B8" }]} numberOfLines={1}>{(summaryRow?.externalContributed ?? 0) > 0.005 ? `Externo: ${formatMoney(summaryRow?.externalContributed ?? 0, currency)}` : "Capital aportado"}</Text>}
             icon="add-circle-outline"
             tone="info"
             px={px}

@@ -104,6 +104,8 @@ interface SummaryAsset {
   invested: number;
   // Capital aportado y retirado en bruto (el summary solo da el neto en `invested`).
   totalContributed?: number;
+  // Parte de lo aportado que puso un tercero (p. ej. la empresa).
+  externalContributed?: number;
   totalWithdrawn?: number;
   currentValue: number;
   pnl: number;
@@ -136,6 +138,7 @@ type InvestmentOperationFromApi = {
   description?: string | null;
   transactionId?: number | null;
   swapGroupId?: string | null;
+  isExternal?: boolean;
   createdAt?: string | null;
   updatedAt?: string | null;
   active?: boolean;
@@ -853,6 +856,11 @@ export default function InvestmentDetailScreen({ navigation, route }: any) {
                 },
               ]}
             />
+            {(summaryRow?.externalContributed ?? 0) > 0.005 ? (
+              <Text style={{ marginTop: 8, fontSize: 11.5, fontWeight: "600", color: colors.textSecondary, textAlign: "center" }}>
+                Aportado por ti: {formatMoney((summaryRow?.totalContributed ?? 0) - (summaryRow?.externalContributed ?? 0), currency)} · Aportación externa: {formatMoney(summaryRow?.externalContributed ?? 0, currency)}
+              </Text>
+            ) : null}
           </View>
 
           {/* -- TABS: underline, ancho completo, sin scroll -- */}
@@ -1415,7 +1423,7 @@ export default function InvestmentDetailScreen({ navigation, route }: any) {
                                 {assetName}
                               </Text>
                               <Text style={{ fontSize: 11, fontWeight: "600", color: "#64748B" }}>
-                                {opLabel(op.type)} · {dateText}
+                                {op.isExternal ? "Aportación externa" : opLabel(op.type)} · {dateText}
                               </Text>
                             </View>
                             <Text style={{ fontSize: 13.5, fontWeight: "900", color: "#0F172A", fontVariant: ["tabular-nums"] }}>

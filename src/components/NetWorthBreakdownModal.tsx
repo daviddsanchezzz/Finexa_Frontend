@@ -16,6 +16,8 @@ interface Props {
   periodLabel: string;
   savings: number;
   investmentResult: number;
+  // Aportaciones externas a inversiones (p. ej. de la empresa) en el periodo.
+  externalContributions?: number;
   adjustments: number;
   // Para explicar los ajustes (ver useNetWorthTrend): cierre de partida y movimientos excluidos de estadísticas.
   baselineInfo?: { label: string; amount: number; manual: boolean } | null;
@@ -88,6 +90,7 @@ function AdjustmentsExplanation({
   initial,
   savings,
   investmentResult,
+  externalContributions,
   adjustments,
   baselineInfo,
   excludedNet,
@@ -97,6 +100,7 @@ function AdjustmentsExplanation({
   initial: number;
   savings: number;
   investmentResult: number;
+  externalContributions: number;
   adjustments: number;
   baselineInfo?: { label: string; amount: number; manual: boolean } | null;
   excludedNet: number;
@@ -104,7 +108,7 @@ function AdjustmentsExplanation({
 }) {
   const { colors: t } = useTheme();
   const start = baselineInfo?.amount ?? initial;
-  const expected = start + savings + investmentResult;
+  const expected = start + savings + investmentResult + externalContributions;
   const hasExcluded = Math.abs(excludedNet) >= 0.005;
   const unexplained = adjustments - (hasExcluded ? excludedNet : 0);
   const startLabel = baselineInfo
@@ -134,6 +138,7 @@ function AdjustmentsExplanation({
       <ExplainLine label={startLabel} value={start} />
       <ExplainLine label="+ Ahorro del periodo" value={savings} signed />
       <ExplainLine label="+ Resultado de inversiones" value={investmentResult} signed />
+      {Math.abs(externalContributions) >= 0.005 ? <ExplainLine label="+ Aportaciones externas" value={externalContributions} signed /> : null}
       <View style={{ height: 1, backgroundColor: t.border, marginVertical: 4 }} />
       <ExplainLine label="Lo que deberías tener" value={expected} strong />
       <ExplainLine label="Suma real de tus cuentas hoy" value={current} strong />
@@ -176,6 +181,7 @@ export default function NetWorthBreakdownModal({
   periodLabel,
   savings,
   investmentResult,
+  externalContributions = 0,
   adjustments,
   baselineInfo,
   excludedNet = 0,
@@ -244,6 +250,16 @@ export default function NetWorthBreakdownModal({
               caption="Ganancias y pérdidas del periodo"
               value={investmentResult}
             />
+            {Math.abs(externalContributions) >= 0.005 ? (
+              <BreakdownRow
+                icon="gift-outline"
+                iconColor="#0D9488"
+                iconBackground="#CCFBF1"
+                label="Aportaciones externas"
+                caption="Dinero de otros en tus inversiones"
+                value={externalContributions}
+              />
+            ) : null}
             <BreakdownRow
               icon="options-outline"
               iconColor="#64748B"
@@ -260,6 +276,7 @@ export default function NetWorthBreakdownModal({
                 initial={initial}
                 savings={savings}
                 investmentResult={investmentResult}
+                externalContributions={externalContributions}
                 adjustments={adjustments}
                 baselineInfo={baselineInfo}
                 excludedNet={excludedNet}

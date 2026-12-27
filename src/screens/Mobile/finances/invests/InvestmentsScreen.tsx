@@ -270,6 +270,7 @@ type AllOperationFromApi = {
     toWallet?: { name?: string | null } | null;
   } | null;
   swapGroupId?: string | number | null;
+  isExternal?: boolean;
   createdAt?: string | null;
   asset?: {
     id: number;
@@ -2836,7 +2837,7 @@ const submitContribution = useCallback(() => {
                                 {assetName}
                               </Text>
                               <Text style={{ fontSize: 11, fontWeight: "600", color: t.textSecondary }}>
-                                {opLabel(op.type)} · {dateStr}
+                                {op.isExternal ? "Aportación externa" : opLabel(op.type)} · {dateStr}
                               </Text>
                             </View>
                             <Text style={{ fontSize: 13.5, fontWeight: "900", color: t.text, fontVariant: ["tabular-nums"] }}>

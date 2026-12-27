@@ -25,7 +25,7 @@ import CrossPlatformDateTimePicker from "../../../../components/CrossPlatformDat
 import { formatEuro } from "../../../../utils/currency";
 import { currencySymbol, formatImpliedRate, formatPlainDecimal, resolveSwapAmountIn, shortDate, swapNeedsSeparateAmounts, transferAllFields, type Holding } from "../../../../utils/swapCurrency";
 import { getCryptoLogoUrl } from "../../../../constants/bankPresets";
-import { FormTextField } from "../../../../components/creation";
+import { FormTextField, FormToggle } from "../../../../components/creation";
 
 type OperationMode = "buy" | "sell" | "swap";
 type InvestmentAssetType = "crypto" | "etf" | "stock" | "fund" | "custom" | "cash";
@@ -233,6 +233,9 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
   const [showDate,    setShowDate]    = useState(false);
 
   const [quantity,    setQuantity]    = useState("");
+  // Aportación externa: el dinero lo pone un tercero (p. ej. la empresa) y no sale de ninguna cuenta.
+  const [external,    setExternal]    = useState(false);
+  const isExternalBuy = mode === "buy" && external;
   const [quantityOut, setQuantityOut] = useState("");
   const [quantityIn,  setQuantityIn]  = useState("");
 
@@ -339,6 +342,7 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
         : editData.transaction?.toWalletId;
       const wallet = walletId ? walletList.find((w) => w.id === walletId) || null : walletList[0] || null;
       setSelectedWallet(wallet);
+      setExternal(newMode === "buy" && editData.isExternal === true);
 
       setAmount(fmtDecimal(Math.abs(Number(editData.amount || 0))));
       setFee(fmtDecimal(editData.fee));
@@ -355,6 +359,7 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
       return;
     }
     setMode("buy");
+    setExternal(false);
     const def   = defaultAssetId ? assetList.find((a) => a.id === defaultAssetId) || null : null;
     const first = def || assetList[0] || null;
     setSelectedAsset(first);
@@ -403,13 +408,13 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
       return true;
     }
 
-    if (!selectedAsset || !selectedWallet) return false;
+    if (!selectedAsset || (!isExternalBuy && !selectedWallet)) return false;
     if (quantity.trim()) {
       const q = parseQty(quantity);
       if (!Number.isFinite(q) || q <= 0) return false;
     }
     return true;
-  }, [amount, amountInN, fee, fromAsset, loading, mode, quantity, quantityIn, quantityOut, saving, selectedAsset, selectedWallet, swapSeparate, toAsset]);
+  }, [amount, amountInN, fee, fromAsset, isExternalBuy, loading, mode, quantity, quantityIn, quantityOut, saving, selectedAsset, selectedWallet, swapSeparate, toAsset]);
 
   // ── submit ────────────────────────────────────────────────────────────────
   const handleSubmit = useCallback(async () => {
@@ -445,11 +450,14 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
         if (isEditing && !isSwapEdit) {
           await api.patch(`/investments/operations/${editData.id}`, {
             ...base,
-            fromWalletId: mode === "buy"  ? selectedWallet!.id : undefined,
+            ...(mode === "buy" ? { isExternal: isExternalBuy } : {}),
+            fromWalletId: mode === "buy" && !isExternalBuy ? selectedWallet!.id : undefined,
             toWalletId:   mode === "sell" ? selectedWallet!.id : undefined,
           });
         } else if (mode === "buy") {
-          await api.post(`/investments/${selectedAsset!.id}/buy`,  { ...base, fromWalletId: selectedWallet!.id });
+          await api.post(`/investments/${selectedAsset!.id}/buy`, isExternalBuy
+            ? { ...base, isExternal: true }
+            : { ...base, fromWalletId: selectedWallet!.id });
         } else {
           await api.post(`/investments/${selectedAsset!.id}/sell`, { ...base, toWalletId: selectedWallet!.id });
         }
@@ -462,7 +470,7 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
     } finally {
       setSaving(false);
     }
-  }, [amount, amountInN, canSave, description, editData, fee, fromAsset, isEditing, isSwapEdit, mode, navigation, quantity, quantityIn, quantityOut, selectedAsset, selectedWallet, swapSeparate, toAsset]);
+  }, [amount, amountInN, canSave, description, editData, fee, fromAsset, isEditing, isExternalBuy, isSwapEdit, mode, navigation, quantity, quantityIn, quantityOut, selectedAsset, selectedWallet, swapSeparate, toAsset]);
 
   // ── mode change ───────────────────────────────────────────────────────────
   const onChangeMode = useCallback((next: OperationMode) => {
@@ -626,8 +634,20 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
               </View>
             </TouchableOpacity>
 
+            {/* APORTACIÓN EXTERNA */}
+            {mode === "buy" ? (
+              <View style={{ marginBottom: 16 }}>
+                <FormToggle
+                  label="Aportación externa"
+                  description="La paga otra persona o tu empresa: cuenta como aportado, pero no sale de tus cuentas."
+                  value={external}
+                  onValueChange={(v) => { closeCalc(); setExternal(v); }}
+                />
+              </View>
+            ) : null}
+
             {/* WALLET */}
-            {mode !== "swap" ? (
+            {mode !== "swap" && !isExternalBuy ? (
               <>
                 <RequiredLabel text={walletLabel} />
                 {walletError ? (
@@ -816,16 +836,18 @@ export default function InvestmentOperationScreen({ navigation, route }: any) {
               />
             </View>
 
-            {/* DESCRIPCIÓN */}
-            <View style={{ marginBottom: 14 }}>
-              <FormTextField
-                label="Descripción"
-                value={description}
-                onChangeText={setDescription}
-                onFocus={closeCalc}
-                returnKeyType="done"
-              />
-            </View>
+            {/* DESCRIPCIÓN (se guarda en el movimiento de la cuenta: una aportación externa no tiene) */}
+            {!isExternalBuy ? (
+              <View style={{ marginBottom: 14 }}>
+                <FormTextField
+                  label="Descripción"
+                  value={description}
+                  onChangeText={setDescription}
+                  onFocus={closeCalc}
+                  returnKeyType="done"
+                />
+              </View>
+            ) : null}
 
             {/* FECHA */}
             <Text style={sectionLabelStyle}>Fecha y hora</Text>

@@ -543,8 +543,8 @@ export default function NetWorthScreen({ navigation, isPinnedModuleTab = false }
   const now = new Date();
   const currentMonthFrom = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
   const currentMonthTo = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString();
-  const { profit: currentInvestmentResult } = useInvestmentPeriodProfit(currentMonthFrom, currentMonthTo);
-  const rawCurrentAdjustments = netTrend.periodDelta - netTrend.periodSavings - currentInvestmentResult;
+  const { profit: currentInvestmentResult, externalContributions: currentExternal } = useInvestmentPeriodProfit(currentMonthFrom, currentMonthTo);
+  const rawCurrentAdjustments = netTrend.periodDelta - netTrend.periodSavings - currentInvestmentResult - currentExternal;
   const currentAdjustments = Math.abs(rawCurrentAdjustments) < 0.005 ? 0 : rawCurrentAdjustments;
 
   const fetchData = async (silent = false) => {
@@ -1051,6 +1051,7 @@ export default function NetWorthScreen({ navigation, isPinnedModuleTab = false }
         periodLabel={netTrend.periodLabel}
         savings={netTrend.periodSavings}
         investmentResult={currentInvestmentResult}
+        externalContributions={currentExternal}
         adjustments={currentAdjustments}
         baselineInfo={netTrend.baselineInfo}
         excludedNet={netTrend.periodExcludedNet}
