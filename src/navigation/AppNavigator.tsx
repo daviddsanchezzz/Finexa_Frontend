@@ -2,6 +2,7 @@ import React from "react";
 import { ActivityIndicator, View } from "react-native";
 import MobileNavigator from "./MobileNavigator";
 import DesktopNavigator from "./DesktopNavigator";
+import "../utils/bankLink";
 import { useLayoutMode } from "../hooks/useLayoutMode";
 import { readQuickAddFromUrl, saveQuickAddToSession, sendQuickAddNotification } from "../utils/quickAdd";
 

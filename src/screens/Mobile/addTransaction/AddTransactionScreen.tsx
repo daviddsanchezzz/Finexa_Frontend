@@ -661,7 +661,9 @@ export default function AddScreen({ navigation }: any) {
       if (resolvesQuickAdd) {
         queryClient.invalidateQueries({ queryKey: ["notificationsFeed"] });
       }
-      navigation.goBack();
+      // Desde Bancos se vuelve a la lista, para seguir con el siguiente.
+      if (!isEditing && prefillData?.returnTo === "Banks") navigation.navigate("Banks");
+      else navigation.goBack();
     } catch (error) {
       appAlert("Error", "No se pudo guardar");
     } finally {
@@ -707,7 +709,7 @@ export default function AddScreen({ navigation }: any) {
       <View className="px-5 py-4 border-b" style={{ borderColor: colors.border }}>
         <ModalHeader
           title={isEditing ? "Editar transacción" : "Nueva transacción"}
-          onClose={() => navigation.goBack()}
+          onClose={() => (prefillData?.returnTo === "Banks" ? navigation.navigate("Banks") : navigation.goBack())}
           closeLabel="Cancelar"
         />
       </View>

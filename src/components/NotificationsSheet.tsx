@@ -44,6 +44,9 @@ function iconForType(type: string | null) {
       return { name: "receipt-outline" as const, bg: "#FEF3C7", color: "#D97706" };
     case "quick_transaction":
       return { name: "card-outline" as const, bg: "#DBEAFE", color: "#2563EB" };
+    case "bank_missing":
+    case "bank_expiring":
+      return { name: "business-outline" as const, bg: "#DBEAFE", color: "#1D4ED8" };
     default:
       return { name: "notifications-outline" as const, bg: "#F3F4F6", color: "#6B7280" };
   }
@@ -66,6 +69,11 @@ export default function NotificationsSheet({ visible, onClose }: Props) {
   const handlePress = (n: FeedNotification) => {
     if (n.type === "friend_request") friendReq.handlePress(n);
     else if (n.type === "trip_invite") tripInv.handlePress(n);
+    else if (n.type === "bank_missing" || n.type === "bank_expiring") {
+      onClose();
+      void markRead(n.id);
+      navigation.navigate("Banks");
+    }
     else if (n.type === "quick_transaction") {
       const d = (n.data ?? {}) as { amount?: number; merchant?: string; cardName?: string; qid?: string; currency?: string; rawQuery?: string };
       onClose();
