@@ -1,5 +1,5 @@
 // Bancos en solo lectura: qué cree Finexa que falta por apuntar y si los saldos cuadran.
-// Aquí no se guarda ningún movimiento: «Apuntar» abre el formulario de siempre, relleno.
+// Solo propone: nada se guarda sin que la persona lo pulse.
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from "react-native";
 import * as Linking from "expo-linking";
@@ -14,7 +14,9 @@ import Modal from "../../../../components/ui/AppModal";
 import { useTheme } from "../../../../context/ThemeContext";
 import { useUIStore } from "../../../../store/uiStore";
 import { BankAccount, bankError, BankConnection, refreshBanks, useBankList, useBankProposals, useBankStatus } from "../../../../hooks/useBanks";
-import { bankDay, bankMoney, BankProposal, differenceText, proposalNote, proposalPrefill } from "../../../../utils/bankFormat";
+import SegmentedTabs from "../../../../components/SegmentedTabs";
+import BankSuggestions, { BankBtn } from "./BankSuggestions";
+import { BankCategory, bankDay, bankMoney, BankProposal, differenceText, proposalPrefill } from "../../../../utils/bankFormat";
 
 type Wallet = { id: number; name: string; emoji?: string | null; kind?: string; currency?: string };
 type Prefill = ReturnType<typeof proposalPrefill>;
@@ -30,9 +32,10 @@ export default function BanksScreen({ isDesktop = false, onAdd }: Props) {
   const connections = status.data?.connections ?? [];
   const pending = useBankProposals(enabled && connections.length > 0);
   const wallets = (useQuery({ queryKey: ["wallets", "banks"], queryFn: async () => (await api.get("/wallets")).data as Wallet[], enabled, staleTime: 5 * 60_000 }).data ?? []);
-  const categories = (useQuery({ queryKey: ["categories", "banks"], queryFn: async () => (await api.get("/categories")).data as Wallet[], enabled, staleTime: 5 * 60_000 }).data ?? []);
+  const categories = (useQuery({ queryKey: ["categories", "banks"], queryFn: async () => (await api.get("/categories")).data as BankCategory[], enabled, staleTime: 5 * 60_000 }).data ?? []);
   const [busy, setBusy] = useState("");
   const [linking, setLinking] = useState<{ id: number; name: string; currency: string } | null>(null);
+  const [tab, setTab] = useState<"todo" | "accounts">("todo");
   const [adding, setAdding] = useState(false);
   const [showDismissed, setShowDismissed] = useState(false);
 
@@ -41,25 +44,28 @@ export default function BanksScreen({ isDesktop = false, onAdd }: Props) {
   const muted = colors.textSecondary;
 
   const run = async (key: string, job: () => Promise<unknown>, done?: string) => {
-    if (busy) return;
+    if (busy) return false;
     setBusy(key);
     try {
       await job();
       await refreshBanks();
       if (done) toast(done, "success");
+      return true;
     } catch (error) {
       toast(bankError(error), "error");
+      return false;
     } finally {
       setBusy("");
     }
   };
-  const add = (p: BankProposal) => {
+  // La pantalla de transacción de siempre, con lo que ha llegado del banco. Al guardar se vuelve aquí.
+  const openForm = (p: BankProposal) => {
     const prefill = proposalPrefill(p);
     if (onAdd) onAdd(prefill);
     else navigation.navigate("MainTabs", { screen: "Add", params: { prefillData: { ...prefill, returnTo: "Banks" } } });
   };
-  const mark = (p: { id: number; also?: number | null }, to: "dismissed" | "pending") =>
-    run(`mark${p.id}`, () => api.patch(`/bank/proposals/${p.id}`, { status: to, ...(p.also ? { also: p.also } : {}) }), to === "dismissed" ? "Quitado de la lista" : "De vuelta en la lista");
+  const patch = (p: { id: number; also?: number | null }, status: "dismissed" | "pending") => api.patch(`/bank/proposals/${p.id}`, { status, ...(p.also ? { also: p.also } : {}) });
+  const dismiss = (items: BankProposal[]) => run("drop", async () => { for (const p of items) await patch(p, "dismissed"); }, items.length === 1 ? "Quitado de la lista" : `${items.length} quitados de la lista`);
   const connect = (bank: string) =>
     run("connect", async () => {
       const { url } = (await api.post("/bank/connect", { bank })).data;
@@ -93,62 +99,52 @@ export default function BanksScreen({ isDesktop = false, onAdd }: Props) {
   const card = { backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 14, overflow: "hidden" as const };
   const line = { borderTopWidth: 1, borderTopColor: colors.border };
   const Title = ({ children }: { children: string }) => <Text accessibilityRole="header" style={{ fontSize: 16, fontWeight: "700", color: colors.text, marginBottom: 10, marginTop: 6 }}>{children}</Text>;
-  const Btn = ({ label, onPress, main = false, id = "", danger = false }: { label: string; onPress: () => void; main?: boolean; id?: string; danger?: boolean }) => (
-    <Pressable accessibilityRole="button" onPress={onPress} disabled={Boolean(busy)}
-      style={({ pressed }) => ({ minHeight: 40, paddingHorizontal: 16, borderRadius: 12, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: main ? colors.primary : colors.border, backgroundColor: main ? colors.primary : colors.card, opacity: busy ? 0.6 : pressed ? 0.75 : 1 })}>
-      {busy && busy === id ? <ActivityIndicator size="small" color={main ? "white" : colors.primary} /> : <Text style={{ fontSize: 14, fontWeight: "600", color: main ? "white" : danger ? bad : colors.text }}>{label}</Text>}
-    </Pressable>
-  );
+  const Btn = ({ id = "", ...rest }: { label: string; onPress: () => void; main?: boolean; danger?: boolean; id?: string }) => <BankBtn {...rest} disabled={Boolean(busy) && busy !== id} loading={Boolean(id) && busy === id} />;
 
   const list = pending.data?.proposals ?? [];
   const unlinked = pending.data?.unlinked ?? [];
   const dismissed = pending.data?.dismissed ?? [];
   // Solo se dice que no falta nada si de verdad se ha podido comparar todo.
   const empty = unlinked.length
-    ? { icon: "link-outline" as const, color: colors.primary, text: "Elige abajo a qué cuenta de Finexa corresponde la del banco para empezar a comparar." }
+    ? { icon: "link-outline" as const, color: colors.primary, title: "Falta un paso", text: "Elige a qué cuenta de Finexa corresponde la del banco para empezar a comparar." }
     : unread || failing
-      ? { icon: "alert-circle-outline" as const, color: bad, text: failing ? "No se ha podido leer algún banco, así que puede faltar algo. Mira abajo cuál." : "Aún no se han leído tus bancos. Pulsa actualizar, arriba." }
-      : { icon: "checkmark-circle" as const, color: good, text: "No falta nada: todo lo que ha llegado del banco está apuntado." };
+      ? { icon: "alert-circle-outline" as const, color: bad, title: failing ? "No se ha podido leer todo" : "Sin leer todavía", text: failing ? "Puede faltar algo por apuntar hasta que se arregle." : "Pulsa actualizar, arriba, para leer tus bancos." }
+      : { icon: "checkmark-circle" as const, color: good, title: "Todo al día", text: "No queda nada del banco por revisar. Te avisaré si aparece algo nuevo." };
   const accountById = (id: number) => connections.flatMap((c) => c.accounts).find((a) => a.id === id);
 
+  const reading = pending.isPending || (unread && busy === "sync");
   const proposals = connections.length > 0 && (
     <View>
-      <Title>{list.length === 1 ? "Puede que falte 1 por apuntar" : list.length ? `Puede que falten ${list.length} por apuntar` : "Por apuntar"}</Title>
-      <View style={card}>
-        {pending.isPending || (unread && busy === "sync") ? (
-          <View style={{ padding: 18, flexDirection: "row", gap: 12, alignItems: "center" }}><ActivityIndicator color={colors.primary} /><Text style={{ color: muted, fontSize: 14 }}>Leyendo tus bancos</Text></View>
-        ) : pending.isError ? (
-          <View style={{ padding: 16, gap: 10, alignItems: "flex-start" }}><Text style={{ color: muted, fontSize: 14 }}>{bankError(pending.error)}</Text><Btn label="Reintentar" onPress={() => void refreshBanks()} /></View>
-        ) : !list.length ? (
-          <View style={{ padding: 18, flexDirection: "row", gap: 12, alignItems: "center" }}>
-            <Ionicons name={empty.icon} size={24} color={empty.color} />
-            <Text style={{ flex: 1, color: muted, fontSize: 14, lineHeight: 20 }}>{empty.text}</Text>
-          </View>
-        ) : list.map((p, i) => (
-          <View key={p.id} style={[{ padding: 14, gap: 10 }, i > 0 && line]}>
-            <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={{ fontSize: 15, fontWeight: "600", color: colors.text }}>{p.type === "transfer" ? "Traspaso entre tus cuentas" : p.title || p.bank}</Text>
-                <Text style={{ fontSize: 13, color: muted, marginTop: 2, lineHeight: 18 }}>{bankDay(p.date)}. {proposalNote(p, wallets, categories)}</Text>
-              </View>
-              <Text style={{ fontSize: 16, fontWeight: "700", color: p.type === "income" ? good : colors.text }}>{p.type === "income" ? "+" : p.type === "expense" ? "−" : ""}{bankMoney(p.amount, p.currency)}</Text>
+      {!reading && !pending.isError && list.length > 0 ? (
+        <>
+          {(unlinked.length > 0 || failing) && <Text style={{ color: muted, fontSize: 14, lineHeight: 20, marginBottom: 12 }}>{failing ? "No se ha podido leer algún banco, así que puede faltar algo más." : "Hay cuentas del banco sin comparar todavía."}</Text>}
+          <BankSuggestions list={list} categories={categories} wallets={wallets} busy={busy} onOpen={openForm} onDismiss={dismiss} />
+        </>
+      ) : (
+        <View style={card}>
+          {reading ? (
+            <View style={{ padding: 18, flexDirection: "row", gap: 12, alignItems: "center" }}><ActivityIndicator color={colors.primary} /><Text style={{ color: muted, fontSize: 14 }}>Leyendo tus bancos</Text></View>
+          ) : pending.isError ? (
+            <View style={{ padding: 16, gap: 10, alignItems: "flex-start" }}><Text style={{ color: muted, fontSize: 14 }}>{bankError(pending.error)}</Text><Btn label="Reintentar" onPress={() => void refreshBanks()} /></View>
+          ) : (
+            <View style={{ paddingVertical: 34, paddingHorizontal: 24, gap: 10, alignItems: "center" }}>
+              <Ionicons name={empty.icon} size={40} color={empty.color} />
+              <Text accessibilityRole="header" style={{ fontSize: 18, fontWeight: "700", color: colors.text, textAlign: "center" }}>{empty.title}</Text>
+              <Text style={{ color: muted, fontSize: 14, lineHeight: 20, textAlign: "center", maxWidth: 340 }}>{empty.text}</Text>
+              {!isDesktop && (unlinked.length > 0 || failing) && <Btn main label={unlinked.length ? "Elegir cuentas" : "Ver mis bancos"} onPress={() => setTab("accounts")} />}
             </View>
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <Btn label="Apuntar" main onPress={() => add(p)} />
-              <Btn label="No hace falta" id={`mark${p.id}`} onPress={() => void mark(p, "dismissed")} />
-            </View>
-          </View>
-        ))}
-      </View>
+          )}
+        </View>
+      )}
       {dismissed.length > 0 && (
         <View style={{ marginTop: -4, marginBottom: 14 }}>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: showDismissed }} onPress={() => setShowDismissed(!showDismissed)} style={{ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Pressable accessibilityRole="button" aria-expanded={showDismissed} onPress={() => setShowDismissed(!showDismissed)} style={{ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Text style={{ fontSize: 14, fontWeight: "600", color: colors.primary }}>{showDismissed ? "Ocultar los que quitaste" : `Ver los que quitaste (${dismissed.length})`}</Text>
           </Pressable>
           {showDismissed && <View style={card}>{dismissed.map((d, i) => (
             <View key={d.id} style={[{ padding: 12, flexDirection: "row", alignItems: "center", gap: 10 }, i > 0 && line]}>
               <View style={{ flex: 1, minWidth: 0 }}><Text style={{ fontSize: 14, color: colors.text }}>{d.type === "transfer" ? "Traspaso entre tus cuentas" : d.title || "Movimiento"}</Text><Text style={{ fontSize: 13, color: muted }}>{bankDay(d.date)}, {bankMoney(d.amount, d.currency)}</Text></View>
-              <Btn label="Recuperar" id={`mark${d.id}`} onPress={() => void mark(d, "pending")} />
+              <Btn label="Recuperar" id={`mark${d.id}`} onPress={() => void run(`mark${d.id}`, () => patch(d, "pending"), "De vuelta en la lista")} />
             </View>
           ))}</View>}
         </View>
@@ -177,7 +173,7 @@ export default function BanksScreen({ isDesktop = false, onAdd }: Props) {
 
   const banks = (
     <View>
-      <Title>Tus bancos</Title>
+      {isDesktop && connections.length ? <Title>Tus bancos</Title> : null}
       {connections.map((c) => (
         <View key={c.id} style={card}>
           <View style={{ padding: 14, flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -225,8 +221,13 @@ export default function BanksScreen({ isDesktop = false, onAdd }: Props) {
         ) : !enabled ? (
           <Text style={{ color: muted, fontSize: 15, lineHeight: 22 }}>La conexión con bancos no está activada en tu cuenta.</Text>
         ) : isDesktop && connections.length ? (
-          <View style={{ flexDirection: "row", gap: 24, alignItems: "flex-start" }}><View style={{ flex: 1.25, minWidth: 0 }}>{proposals}</View><View style={{ flex: 1, minWidth: 0 }}>{banks}</View></View>
-        ) : <>{proposals}{banks}</>}
+          <View style={{ flexDirection: "row", gap: 24, alignItems: "flex-start" }}><View style={{ flex: 1.6, minWidth: 0 }}>{proposals}</View><View style={{ flex: 1, minWidth: 0 }}>{banks}</View></View>
+        ) : connections.length ? (
+          <>
+            <View style={{ marginBottom: 18 }}><SegmentedTabs<"todo" | "accounts"> dense={false} value={tab} onChange={setTab} options={[{ key: "todo", label: list.length ? `Por apuntar (${list.length})` : "Por apuntar" }, { key: "accounts", label: "Mis cuentas" }]} /></View>
+            {tab === "todo" ? proposals : banks}
+          </>
+        ) : banks}
       </ScrollView>
 
       <Picker visible={Boolean(linking)} title={linking ? `¿Qué cuenta de Finexa es ${linking.name}?` : ""} onClose={() => setLinking(null)}

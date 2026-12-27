@@ -1,15 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { bankDay, BankProposal, differenceText, proposalNote, proposalPrefill } from "./bankFormat";
+import { bankDay, BankProposal, byDay, totalsText, differenceText, proposalPrefill } from "./bankFormat";
 
 const p: BankProposal = { id: 1, also: null, type: "expense", amount: 23.4, currency: "EUR", date: "2026-03-10", title: "Super Muestra", text: "", bank: "Banco Muestra", walletId: 1, fromWalletId: null, toWalletId: null, categoryId: 7, subcategoryId: null };
-const wallets = [{ id: 1, name: "Nómina" }, { id: 2, name: "Ahorro" }];
 
 describe("bancos", () => {
-  it("explica la propuesta sin inventar categoría", () => {
-    expect(proposalNote(p, wallets, [{ id: 7, name: "Comida" }])).toBe("Gasto, quizá Comida, Nómina");
-    expect(proposalNote({ ...p, categoryId: null }, wallets, [])).toBe("Gasto, Nómina");
-    expect(proposalNote({ ...p, type: "transfer", walletId: null, fromWalletId: 1, toWalletId: 2 }, wallets, [])).toBe("Traspaso de Nómina a Ahorro");
-  });
   it("rellena el formulario con el mismo día y la misma cuenta", () => {
     const f = proposalPrefill(p);
     expect(f).toMatchObject({ type: "expense", amount: 23.4, walletId: 1, categoryId: 7, description: "Super Muestra", fromWalletId: undefined });
@@ -21,5 +15,10 @@ describe("bancos", () => {
     expect(differenceText(0, "EUR")).toBe("Cuadra con Finexa");
     expect(differenceText(-5, "EUR")).toContain("5,00 € menos");
     expect(differenceText(null, "EUR")).toBe("");
+  });
+  it("agrupa por día y suma cada tipo por separado", () => {
+    const list = [p, { ...p, id: 2, amount: 9.9 }, { ...p, id: 3, type: "transfer" as const, amount: 200, date: "2026-03-09" }];
+    expect(byDay(list).map((d) => [d.day, d.items.length])).toEqual([["2026-03-10", 2], ["2026-03-09", 1]]);
+    expect(totalsText(list)).toBe("33,30 € en gastos y 200,00 € en traspasos");
   });
 });
