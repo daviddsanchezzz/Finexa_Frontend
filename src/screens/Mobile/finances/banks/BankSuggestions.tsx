@@ -1,11 +1,9 @@
 // Lo que ha llegado del banco y no está en Finexa. Tocar uno abre la pantalla de transacción con sus datos; guardar se hace allí.
-import React, { useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import React from "react";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../../../context/ThemeContext";
-import { bankDay, bankMoney, BankCategory, BankProposal, byDay, totalsText } from "../../../../utils/bankFormat";
-
-const FILTERS = [["all", "Todo"], ["expense", "Gastos"], ["income", "Ingresos"], ["transfer", "Traspasos"]] as const;
+import { alreadyGroups, alreadyText, bankDay, bankMoney, BankCategory, BankProposal, byDay } from "../../../../utils/bankFormat";
 
 export function BankBtn({ label, onPress, main = false, danger = false, wide = false, disabled = false, loading = false }: { label: string; onPress: () => void; main?: boolean; danger?: boolean; wide?: boolean; disabled?: boolean; loading?: boolean }) {
   const { colors, isDark } = useTheme();
@@ -17,107 +15,118 @@ export function BankBtn({ label, onPress, main = false, danger = false, wide = f
   );
 }
 
-function Chip({ label, on, onPress, small = false }: { label: string; on: boolean; onPress: () => void; small?: boolean }) {
-  const { colors } = useTheme();
-  return (
-    <Pressable accessibilityRole="radio" aria-checked={on} onPress={onPress}
-      style={({ pressed }) => ({ minHeight: small ? 36 : 40, paddingHorizontal: 13, borderRadius: 20, justifyContent: "center", borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? `${colors.primary}1F` : colors.surface, opacity: pressed ? 0.7 : 1 })}>
-      <Text style={{ fontSize: 14, fontWeight: on ? "600" : "500", color: on ? colors.primary : colors.text }}>{label}</Text>
-    </Pressable>
-  );
-}
-
+type Gap = { name: string; difference: number; currency: string };
 type Props = {
-  list: BankProposal[]; categories: BankCategory[]; wallets: { id: number; name: string }[]; busy: string;
+  list: BankProposal[]; categories: BankCategory[]; wallets: { id: number; name: string }[]; gaps: Gap[];
+  keep: Set<number> | null; onKeep: (keep: Set<number> | null) => void;
   onOpen: (p: BankProposal) => void;
-  onDismiss: (items: BankProposal[]) => Promise<boolean>;
+  onDismiss: (items: BankProposal[]) => void;
 };
 
-export default function BankSuggestions({ list, categories, wallets, busy, onOpen, onDismiss }: Props) {
+export default function BankSuggestions({ list, categories, wallets, gaps, keep, onKeep, onOpen, onDismiss }: Props) {
   const { colors, isDark } = useTheme();
-  const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
-  const [marked, setMarked] = useState<Set<number> | null>(null);
-
   const good = isDark ? "#4ADE80" : "#15803D";
   const muted = colors.textSecondary;
-  const kinds = FILTERS.filter(([k]) => k === "all" || list.some((p) => p.type === k));
-  const active = kinds.some(([k]) => k === filter) ? filter : "all";
-  const shown = active === "all" ? list : list.filter((p) => p.type === active);
   const wallet = (id: number | null) => wallets.find((w) => w.id === id)?.name ?? "otra cuenta";
   // La cuenta solo se dice si hay más de una entre lo que falta.
   const several = new Set(list.filter((p) => p.type !== "transfer").map((p) => p.walletId)).size > 1;
-  // Solo cuenta lo marcado que se ve: nunca se quita algo escondido por un filtro.
-  const chosen = marked ? shown.filter((p) => marked.has(p.id)) : [];
+  const groups = alreadyGroups(list);
+  const known = groups.flat();
+  const rest = list.filter((p) => !p.already);
+  const open = gaps.filter((g) => Math.abs(g.difference) >= 0.005);
+  const even = gaps.length > 0 && !open.length;
 
-  const toggle = (id: number) => setMarked((old) => { const s = new Set(old); if (!s.delete(id)) s.add(id); return s; });
+  const toggle = (id: number) => { const s = new Set(keep); if (!s.delete(id)) s.add(id); onKeep(s); };
+  const box = { backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border, overflow: "hidden" as const };
+  const Quick = ({ label, onPress }: { label: string; onPress: () => void }) => (
+    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={6} style={({ pressed }) => ({ minHeight: 40, justifyContent: "center", opacity: pressed ? 0.5 : 1 })}>
+      <Text style={{ fontSize: 14, fontWeight: "600", color: colors.primary }}>{label}</Text>
+    </Pressable>
+  );
 
-  const row = (p: BankProposal, i: number) => {
+  const row = (p: BankProposal, first: boolean, note?: string, onX?: () => void) => {
     const category = categories.find((x) => x.id === p.categoryId && x.type === p.type);
     const name = p.type === "transfer" ? "Traspaso" : p.title || p.bank;
-    const on = Boolean(marked?.has(p.id));
-    const note = p.type === "transfer" ? `De ${wallet(p.fromWalletId)} a ${wallet(p.toWalletId)}` : `${category?.name ?? "Sin categoría"}${several ? `, ${wallet(p.walletId)}` : ""}`;
+    const goes = keep !== null && !keep.has(p.id);
+    const text = note ?? (p.type === "transfer" ? `De ${wallet(p.fromWalletId)} a ${wallet(p.toWalletId)}` : `${category?.name ?? "Sin categoría"}${several ? `, ${wallet(p.walletId)}` : ""}`);
     return (
-      <View key={p.id} style={{ borderTopWidth: i ? 1 : 0, borderTopColor: colors.border, flexDirection: "row", alignItems: "center" }}>
-        <Pressable accessibilityRole={marked ? "checkbox" : "button"} aria-checked={marked ? on : undefined} accessibilityLabel={`${name}, ${bankMoney(p.amount, p.currency)}, ${note}`}
-          onPress={() => (marked ? toggle(p.id) : onOpen(p))}
-          style={({ pressed }) => ({ flex: 1, minWidth: 0, minHeight: 64, paddingLeft: 14, paddingRight: marked ? 14 : 4, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: on ? `${colors.primary}14` : "transparent", opacity: pressed ? 0.7 : 1 })}>
-          {marked ? <Ionicons name={on ? "checkmark-circle" : "ellipse-outline"} size={26} color={on ? colors.primary : muted} style={{ width: 40, textAlign: "center" }} /> : (
-            <View style={{ width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.card }}>
-              {p.type === "transfer" ? <Ionicons name="swap-horizontal" size={20} color={colors.text} /> : category?.emoji ? <Text style={{ fontSize: 20 }}>{category.emoji}</Text> : <Ionicons name="help" size={20} color={muted} />}
+      <View key={p.id} style={{ borderTopWidth: first ? 0 : 1, borderTopColor: colors.border, flexDirection: "row", alignItems: "center" }}>
+        <Pressable accessibilityRole={keep ? "checkbox" : "button"} aria-checked={keep ? goes : undefined} accessibilityLabel={`${name}, ${bankMoney(p.amount, p.currency)}, ${text}`}
+          onPress={() => (keep ? toggle(p.id) : onOpen(p))}
+          style={({ pressed }) => ({ flex: 1, minWidth: 0, minHeight: 60, paddingLeft: 14, paddingRight: keep ? 14 : 2, paddingVertical: 9, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.6 : 1 })}>
+          {keep ? <Ionicons name={goes ? "checkmark-circle" : "ellipse-outline"} size={26} color={goes ? colors.primary : muted} style={{ width: 36, textAlign: "center" }} /> : (
+            <View style={{ width: 36, height: 36, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: colors.card }}>
+              {p.type === "transfer" ? <Ionicons name="swap-horizontal" size={18} color={colors.text} /> : category?.emoji ? <Text style={{ fontSize: 18 }}>{category.emoji}</Text> : <Ionicons name="help" size={18} color={muted} />}
             </View>
           )}
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "600", color: colors.text }}>{name}</Text>
-            <Text numberOfLines={1} style={{ fontSize: 13, color: muted, marginTop: 2 }}>{note}</Text>
+            {text ? <Text numberOfLines={2} style={{ fontSize: 13, lineHeight: 17, color: muted, marginTop: 1 }}>{text}</Text> : null}
           </View>
-          <Text style={{ fontSize: 16, fontWeight: "700", color: p.type === "income" ? good : colors.text, fontVariant: ["tabular-nums"] }}>{p.type === "income" ? "+" : p.type === "expense" ? "−" : ""}{bankMoney(p.amount, p.currency)}</Text>
+          <Text style={{ fontSize: 15, fontWeight: "700", color: p.type === "income" ? good : colors.text, fontVariant: ["tabular-nums"] }}>{p.type === "income" ? "+" : p.type === "expense" ? "−" : ""}{bankMoney(p.amount, p.currency)}</Text>
         </Pressable>
-        {!marked && (
-          <Pressable accessibilityRole="button" accessibilityLabel={`No hace falta: ${name}, ${bankMoney(p.amount, p.currency)}`} disabled={Boolean(busy)} onPress={() => void onDismiss([p])}
-            style={({ pressed }) => ({ width: 44, height: 44, marginRight: 4, alignItems: "center", justifyContent: "center", opacity: busy ? 0.4 : pressed ? 0.5 : 1 })}>
-            <Ionicons name="close" size={18} color={muted} />
+        {!keep && (onX ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Quitar ${name}, ${bankMoney(p.amount, p.currency)}`} onPress={onX}
+            style={({ pressed }) => ({ width: 48, height: 48, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.4 : 1 })}>
+            <Ionicons name="close-circle" size={24} color={muted} />
           </Pressable>
-        )}
+        ) : <View style={{ width: 48 }} />)}
       </View>
     );
   };
 
+  const gapText = even
+    ? "Tus saldos ya cuadran con el banco, así que lo normal es que todo esto esté apuntado."
+    : open.map((g) => `${gaps.length > 1 ? `${g.name}: para` : "Para"} cuadrar con el banco faltan ${bankMoney(Math.abs(g.difference), g.currency)} de ${g.difference < 0 ? "gastos" : "ingresos"}.`).join(" ");
+
   return (
     <View>
-      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12, marginBottom: 12 }}>
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12, marginBottom: 6 }}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text accessibilityRole="header" style={{ fontSize: 20, fontWeight: "700", color: colors.text }}>{marked ? (chosen.length === 1 ? "1 elegido" : `${chosen.length} elegidos`) : list.length === 1 ? "Puede que falte 1" : `Puede que falten ${list.length}`}</Text>
-          <Text style={{ fontSize: 14, lineHeight: 20, color: muted, marginTop: 2 }}>{totalsText(marked && chosen.length ? chosen : shown)}</Text>
-          {!marked && <Text style={{ fontSize: 14, lineHeight: 20, color: muted }}>Toca uno para revisarlo y guardarlo.</Text>}
+          <Text accessibilityRole="header" style={{ fontSize: 20, fontWeight: "700", color: colors.text }}>{keep ? "Toca los que quieres dejar" : list.length === 1 ? "1 por revisar" : `${list.length} por revisar`}</Text>
+          {!keep && gapText ? <Text style={{ fontSize: 14, lineHeight: 20, color: muted, marginTop: 3 }}>{gapText}</Text> : null}
         </View>
-        {list.length > 1 && (
-          <Pressable accessibilityRole="button" onPress={() => { setMarked(marked ? null : new Set()); }} style={{ minHeight: 40, justifyContent: "center" }}>
-            <Text style={{ fontSize: 14, fontWeight: "600", color: colors.primary }}>{marked ? "Cancelar" : "Elegir varios"}</Text>
-          </Pressable>
-        )}
+        {!keep && list.length > 1 && <Quick label="Quitar varios" onPress={() => onKeep(new Set())} />}
       </View>
+      {even && !keep && list.length > 1 && <View style={{ marginTop: 6, marginBottom: 8, flexDirection: "row" }}><BankBtn main label="Quitar todo" onPress={() => onDismiss(list)} /></View>}
 
-      {kinds.length > 2 && list.length > 4 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ marginBottom: 12, flexGrow: 0 }}>
-          {kinds.map(([k, label]) => <Chip key={k} small label={label} on={active === k} onPress={() => setFilter(k)} />)}
-        </ScrollView>
-      )}
-
-      {marked && (
-        <View style={{ backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.primary, padding: 12, gap: 10, marginBottom: 14 }}>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            <BankBtn main wide label="No hacen falta" disabled={!chosen.length || Boolean(busy)} loading={busy === "drop"} onPress={() => void onDismiss(chosen).then((ok) => ok && setMarked(null))} />
-            <BankBtn label={chosen.length === shown.length ? "Ninguno" : "Todos"} onPress={() => setMarked(new Set(chosen.length === shown.length ? [] : shown.map((p) => p.id)))} />
+      {known.length > 0 && (
+        <View style={{ marginTop: 10, marginBottom: 20 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 6 }}>
+            <Ionicons name="checkmark-done" size={18} color={good} />
+            <Text accessibilityRole="header" style={{ flex: 1, fontSize: 15, fontWeight: "700", color: colors.text }}>Parece que ya están</Text>
+            {!keep && <Quick label={known.length === 1 ? "Quitar" : `Quitar los ${known.length}`} onPress={() => onDismiss(known)} />}
+          </View>
+          <View style={{ gap: 8 }}>
+            {groups.map((g) => (
+              <View key={g[0].id} style={box}>
+                {g.map((p, i) => row(p, i === 0, bankDay(p.date), i === 0 ? () => onDismiss(g) : undefined))}
+                <View style={{ paddingHorizontal: 14, paddingVertical: 9, backgroundColor: colors.card, flexDirection: "row", gap: 8 }}>
+                  <Ionicons name="return-down-forward" size={15} color={muted} style={{ marginTop: 1 }} />
+                  <Text style={{ flex: 1, fontSize: 13, lineHeight: 18, color: colors.text }}>{alreadyText(g[0].already!, g[0].currency, categories, wallets)}</Text>
+                </View>
+              </View>
+            ))}
           </View>
         </View>
       )}
 
-      {byDay(shown).map(({ day, items }) => (
-        <View key={day} style={{ marginBottom: 14 }}>
-          <Text style={{ fontSize: 13, fontWeight: "600", color: muted, marginBottom: 6, marginLeft: 2 }}>{bankDay(day)}</Text>
-          <View style={{ backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border, overflow: "hidden" }}>{items.map(row)}</View>
-        </View>
-      ))}
+      {rest.length > 0 && (
+        <>
+          {known.length > 0 && <Text accessibilityRole="header" style={{ fontSize: 15, fontWeight: "700", color: colors.text }}>No los encuentro en Finexa</Text>}
+          {!keep && <Text style={{ fontSize: 14, lineHeight: 20, color: muted, marginTop: known.length ? 2 : 4 }}>Toca uno para apuntarlo o quítalo si ya está.</Text>}
+          {byDay(rest).map(({ day, items }) => (
+            <View key={day} style={{ marginTop: 6 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", minHeight: 40, marginHorizontal: 2 }}>
+                <Text style={{ flex: 1, fontSize: 13, fontWeight: "600", color: muted }}>{bankDay(day)}</Text>
+                {!keep && items.length > 1 && <Quick label={`Quitar los ${items.length}`} onPress={() => onDismiss(items)} />}
+              </View>
+              <View style={box}>{items.map((p, i) => row(p, i === 0, undefined, () => onDismiss([p])))}</View>
+            </View>
+          ))}
+        </>
+      )}
+      <View style={{ height: 14 }} />
     </View>
   );
 }

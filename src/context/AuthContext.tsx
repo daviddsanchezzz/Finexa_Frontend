@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import api, { plainApi } from "../api/api";
 import { storage } from "../utils/storage";
 import { clearNetWorthCache } from "../utils/netWorthCache";
+import { forgetBanks } from "../hooks/useBanks";
 import { GOOGLE_NONCE_STORAGE_KEY } from "../hooks/useGoogleAuth";
 import { readQuickAddFromSession } from "../utils/quickAdd";
 
@@ -204,6 +205,7 @@ useEffect(() => {
     await storage.removeItem("refresh_token");
     delete api.defaults.headers.common["Authorization"];
     clearNetWorthCache();
+    forgetBanks();
     setUser(null);
   };
 

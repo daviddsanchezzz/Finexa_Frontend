@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useBankStatus } from '../hooks/useBanks';
+import { useBankShortcut } from '../hooks/useBanks';
 import InitialsAvatar from './InitialsAvatar';
 
 type Item = { key: string; label: string; icon: keyof typeof Ionicons.glyphMap };
@@ -33,7 +33,7 @@ const BLUE = '#2458E8';
 export default function DesktopSidebar({ activeRoute, user, onNavigate, onCreate, onLogout }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const banks = useBankStatus().data;
+  const banks = useBankShortcut();
   const [tooltip, setTooltip] = useState<string | null>(null);
 
   useEffect(() => {
@@ -53,7 +53,7 @@ export default function DesktopSidebar({ activeRoute, user, onNavigate, onCreate
       {active && <View style={s.activeLine} />}
       <Ionicons name={item.icon} size={20} color={active ? BLUE : '#7C879B'} />
       {!collapsed && <Text numberOfLines={1} style={[s.navText, { flex: 1 }, active && s.activeText]}>{item.label}</Text>}
-      {item.key === 'banks' && Boolean(banks?.missing) && !collapsed && <Text accessibilityLabel={`${banks!.missing} por revisar`} style={s.count}>{banks!.missing}</Text>}
+      {item.key === 'banks' && banks.missing > 0 && !collapsed && <Text accessibilityLabel={`${banks.missing} por revisar`} style={s.count}>{banks.missing}</Text>}
       {collapsed && tooltip === item.key && <View pointerEvents="none" style={s.tooltip}><Text style={s.tooltipText}>{item.label}</Text></View>}
     </Pressable>;
   };
@@ -80,7 +80,7 @@ export default function DesktopSidebar({ activeRoute, user, onNavigate, onCreate
     <ScrollView style={s.navigation} contentContainerStyle={s.navigationContent} showsVerticalScrollIndicator={false}>
       {groups.map((group, index) => <View key={group.label} style={s.group}>
         {collapsed ? <View style={[s.groupRule, index === 0 && { marginTop: 0 }]} /> : <Text style={s.groupLabel}>{group.label}</Text>}
-        <View style={{ gap: 4 }}>{group.items.concat(index === 0 && banks?.enabled ? [{ key: 'banks', label: 'Bancos', icon: 'business-outline' }] : []).map(row)}</View>
+        <View style={{ gap: 4 }}>{group.items.concat(index === 0 && banks.show ? [{ key: 'banks', label: 'Bancos', icon: 'business-outline' }] : []).map(row)}</View>
       </View>)}
     </ScrollView>
 

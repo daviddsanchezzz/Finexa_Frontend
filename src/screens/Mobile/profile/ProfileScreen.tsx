@@ -6,7 +6,7 @@ import { useAuth } from "../../../context/AuthContext";
 import { useTheme } from "../../../context/ThemeContext";
 import { useFriends } from "../../../hooks/useFriends";
 import { useNotificationsFeed } from "../../../hooks/useNotificationsFeed";
-import { useBankStatus } from "../../../hooks/useBanks";
+import { useBankShortcut } from "../../../hooks/useBanks";
 import IconCircleButton from "../../../components/IconCircleButton";
 import UserAvatar from "../../../components/UserAvatar";
 
@@ -15,7 +15,7 @@ export default function ProfileScreen({ navigation }: any) {
   const { colors, isDark } = useTheme();
   const { friends } = useFriends();
   const { unreadCount } = useNotificationsFeed();
-  const banks = useBankStatus().data;
+  const banks = useBankShortcut();
   const sections = [
     {
       title: "Perfil",
@@ -30,7 +30,7 @@ export default function ProfileScreen({ navigation }: any) {
       items: [
         { label: "Finanzas personal", icon: "grid-outline", navigate: "FinancesSettings" },
         { label: "Informes", icon: "document-text-outline", navigate: "Reports" },
-        ...(banks?.enabled ? [{ label: "Bancos", icon: "business-outline", navigate: "Banks", badge: banks.missing ?? 0 } as const] : []),
+        ...(banks.show ? [{ label: "Bancos", icon: "business-outline", navigate: "Banks", badge: banks.missing } as const] : []),
         { label: "Cuadrar cuentas", icon: "receipt-outline", navigate: "ReconcileAccounts" },
       ],
     },
